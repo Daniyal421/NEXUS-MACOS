@@ -1,0 +1,38 @@
+# NEXUS settings, written by NEXUS-MACOS's install.sh. Anything not listed uses NEXUS's default
+# (see `nexus --dump-config`). Restart NEXUS after editing (menu bar → Settings → Restart NEXUS).
+version = 1
+
+[ui]
+desktop = "macos"            # System Events for windows and typing, screencapture for screenshots
+
+[companion]
+location = "@LOCATION@"      # for weather; empty = NEXUS asks
+
+[general]
+personality = "sophisticated"
+
+[voice.tts]
+engine = "@NORMAL_ENGINE@"   # ElevenLabs if you gave a key, else Kokoro (natural, local)
+kokoro_voice = "af_heart"
+local_fallback = "kokoro"    # when ElevenLabs is offline or out of credits
+elevenlabs_voice_id = "onwK4e9ZLuTAKqWW03F9"
+
+[voice.stt]
+executable = "~/Library/NEXUS/whisper.cpp/build/bin/whisper-cli"   # Metal-accelerated on Apple silicon
+model_path = "~/Library/NEXUS/whisper.cpp/models/ggml-small.en-q5_1.bin"
+
+[modes]
+current = "normal"
+cute_enabled = @CUTE_ENABLED@   # false = no cute mode at all
+
+[modes.normal]
+# a refined British AI butler who calls you Sir ("lively", "guy", "default" are the others)
+personality = "sophisticated"
+engine = "@NORMAL_ENGINE@"
+elevenlabs_voice_id = "onwK4e9ZLuTAKqWW03F9"   # Daniel, an ElevenLabs stock voice
+kokoro_voice = "af_heart"
+
+[modes.cute]
+engine = "@CUTE_ENGINE@"
+elevenlabs_voice_id = "@ELEVENLABS_VOICE_ID@"
+personality = "femboy"
