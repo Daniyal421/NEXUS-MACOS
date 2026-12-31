@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Microphone switch**: a Mic on / Mic off button in the window header and the menu-bar menu. The mic
+  button by the text box still means "talk now"; it turns red while listening, and a click stops it.
+- Fixed the text on the welcome screen drifting with the orb's animation.
+
 - **Rename it**: say "call yourself Friday" (or run `nexus --rename Friday --also Fri,Jay` in
   Terminal). The window title bar, chat and hints use the new name right away, and it wakes to it.
   "also answer to Jay" / "stop answering to Jay" manage extra names.

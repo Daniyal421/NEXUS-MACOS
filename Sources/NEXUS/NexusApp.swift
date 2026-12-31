@@ -137,7 +137,8 @@ struct MenuBarMenu: View {
         Divider()
         Button(store.mode == "cute" ? "Switch to normal mode" : "Switch to cute mode") { store.toggleMode() }
             .disabled(!store.cuteEnabled)
-        Button(store.voiceRunning ? "Turn voice off" : "Turn voice on") { store.setVoice(!store.voiceRunning) }
+        Button(store.voiceRunning ? "Turn microphone off" : "Turn microphone on") { store.setVoice(!store.voiceRunning) }
+            .disabled(!store.connected)
         Toggle("Away mode (low power, keeps working)", isOn: Binding(get: { store.awayOn }, set: { store.setAway($0) }))
         Divider()
         Text(store.connected ? "Connected · \(store.model)" : "NEXUS: \(daemon.status)")

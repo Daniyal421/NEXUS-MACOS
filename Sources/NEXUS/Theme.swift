@@ -26,19 +26,46 @@ enum Theme {
 }
 
 /// NEXUS's orb: breathes when idle, swirls while thinking or working, pulses with speech.
+/// Drawn from the clock rather than with `withAnimation(.repeatForever)`: started in onAppear, that also
+/// catches the window's first layout, and the text around the orb then drifts back and forth forever.
 struct Orb: View {
     var state: String
     var size: CGFloat = 34
-    @State private var spin = false
-    @State private var breathe = false
+    @State private var motion = Motion()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var active: Bool { state != "idle" && state != "" }
 
+    /// How far the orb has turned and breathed; kept between frames so a speed change doesn't make it jump.
+    private final class Motion {
+        private var last: Date?
+        private(set) var turn = 0.0     // 0…1, one full rotation
+        private(set) var breath = 0.0   // 0…1, in and out
+
+        func advance(to now: Date, active: Bool) {
+            let dt = min(max(now.timeIntervalSince(last ?? now), 0), 0.1)
+            last = now
+            turn = (turn + dt / (active ? 2.2 : 9)).truncatingRemainder(dividingBy: 1)
+            breath = (breath + dt / (active ? 1.1 : 5.2)).truncatingRemainder(dividingBy: 1)
+        }
+    }
+
     var body: some View {
-        ZStack {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { timeline in
+            let _ = motion.advance(to: timeline.date, active: active)
+            orb(turn: motion.turn, breathe: (1 - cos(motion.breath * 2 * .pi)) / 2)
+        }
+        .frame(width: size, height: size)
+        .accessibilityElement()
+        .accessibilityLabel("NEXUS is \(state)")
+    }
+
+    private func orb(turn: Double, breathe: Double) -> some View {
+        let small = active ? 0.86 : 0.93
+        return ZStack {
             Circle()
                 .fill(AngularGradient(colors: [Theme.pink, Theme.violet, Theme.cyan, Theme.pink], center: .center))
-                .rotationEffect(.degrees(spin ? 360 : 0))
+                .rotationEffect(.degrees(turn * 360))
                 .blur(radius: size * 0.08)
             Circle()
                 .fill(RadialGradient(colors: [.white.opacity(0.9), .white.opacity(0)], center: .init(x: 0.35, y: 0.3),
@@ -47,16 +74,8 @@ struct Orb: View {
                 .opacity(0.55)
         }
         .frame(width: size, height: size)
-        .scaleEffect(breathe ? 1.0 : (active ? 0.86 : 0.93))
+        .scaleEffect(small + (1 - small) * breathe)
         .shadow(color: Theme.pink.opacity(active ? 0.7 : 0.35), radius: active ? size * 0.45 : size * 0.25)
-        .onAppear { animate() }
-        .onChange(of: state) { _, _ in animate() }
-        .accessibilityLabel("NEXUS is \(state)")
-    }
-
-    private func animate() {
-        withAnimation(.linear(duration: active ? 2.2 : 9).repeatForever(autoreverses: false)) { spin.toggle() }
-        withAnimation(.easeInOut(duration: active ? 0.55 : 2.6).repeatForever(autoreverses: true)) { breathe.toggle() }
     }
 }
 

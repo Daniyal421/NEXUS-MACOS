@@ -11,7 +11,7 @@ import Observation
 final class Permissions {
     enum State: String { case granted, denied, notAsked = "not asked", unknown }
 
-    struct Item: Identifiable {
+    struct Item: Identifiable, Equatable {
         let id: String
         let title: String
         let why: String
@@ -25,7 +25,7 @@ final class Permissions {
     init() { refresh() }
 
     func refresh() {
-        items = [
+        let now = [
             Item(id: "microphone", title: "Microphone", why: "to hear you say “Nexus” and your requests (processed on this Mac)",
                  symbol: "mic.fill", state: microphone()),
             Item(id: "accessibility", title: "Accessibility", why: "to work with windows, type and press shortcuts when you ask",
@@ -35,6 +35,7 @@ final class Permissions {
             Item(id: "automation", title: "Automation", why: "to control System Events and apps through AppleScript",
                  symbol: "gearshape.2.fill", state: automation(ask: false)),
         ]
+        if now != items { items = now }  // checked every 1.5 s: only redraw when something changed
     }
 
     func request(_ id: String) {
