@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.3.1: microphone switch, songs
 
+- **Songs play on a Mac**: "play Starboy by The Weeknd" no longer needs the Zen browser. The fix is in
+  NEXUS core, which Setup downloads.
 - **Microphone switch**: a Mic on / Mic off button in the window header and the menu-bar menu. The mic
   button by the text box still means "talk now"; it turns red while listening, and a click stops it.
 - Fixed the text on the welcome screen drifting with the orb's animation.
