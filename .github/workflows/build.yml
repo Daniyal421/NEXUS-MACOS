@@ -1,0 +1,109 @@
+name: Build and test
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    name: App (build, unit tests, .app + .dmg)
+    runs-on: macos-14   # Apple silicon
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Toolchain
+        run: |
+          sw_vers
+          swift --version
+      - name: Build (debug)
+        run: swift build
+      - name: Unit tests (NexusKit)
+        run: swift test
+      - name: Build NEXUS.app and the disk image (Apple silicon + Intel)
+        run: scripts/build-app.sh
+      - name: Check the bundle
+        run: |
+          plutil -lint dist/NEXUS.app/Contents/Info.plist
+          lipo -archs dist/NEXUS.app/Contents/MacOS/NEXUS | tee /dev/stderr | grep -q arm64
+          lipo -archs dist/NEXUS.app/Contents/MacOS/NEXUS | grep -q x86_64
+          codesign --verify --strict --verbose=2 dist/NEXUS.app
+          test -f dist/NEXUS.app/Contents/Resources/AppIcon.icns
+      - name: Launch smoke test (starts, stays up, quits)
+        run: |
+          dist/NEXUS.app/Contents/MacOS/NEXUS &
+          pid=$!
+          sleep 8
+          kill -0 "$pid"   # still running: no crash at launch
+          kill "$pid"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NEXUS-macOS
+          path: dist/*.dmg
+          if-no-files-found: error
+
+  core:
+    name: NEXUS core on macOS (tests)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Daniyal421/NEXUS
+          path: core
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          brew install poppler portaudio
+          python -m pip install --upgrade pip
+          pip install -e "core[dev,vision,companion]"
+      - name: macOS backend is selected and its scripts compile
+        working-directory: core
+        run: |
+          python - <<'PY'
+          import asyncio
+          from nexus.desktop.base import make_desktop
+          from nexus.platform import IS_MAC, clipboard_read, opener
+          d = make_desktop()
+          assert IS_MAC and d.name == "macos", d.name
+          assert clipboard_read() == ["pbpaste"] and opener() == "/usr/bin/open"
+          print("monitors:", asyncio.run(d.monitors()))   # JXA + AppKit, no permission needed
+          print("version:", asyncio.run(d.version()))
+          PY
+      - name: Test suite
+        working-directory: core
+        run: python -m pytest -q -p no:cacheprovider
+
+  installer:
+    name: Installer (dry run)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dry run with defaults
+        run: |
+          bash -n scripts/install.sh
+          WANT_APP=n scripts/install.sh --dry-run --yes
+
+  release:
+    name: Attach the disk image to the release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [app, core, installer]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: NEXUS-macOS
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" *.dmg --repo "$GITHUB_REPOSITORY" --title "NEXUS for macOS $GITHUB_REF_NAME" --generate-notes
