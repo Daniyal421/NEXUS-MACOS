@@ -61,7 +61,7 @@ struct MainView: View {
             Spacer()
             HeaderButton(symbol: store.mode == "cute" ? "heart.fill" : "person.fill", help: "Switch mode") { store.toggleMode() }
                 .disabled(!store.cuteEnabled)
-            HeaderButton(symbol: "mic.fill", help: "Talk now (⌃⌥Space)") { store.talk() }
+            MicToggle()
             HeaderButton(symbol: "square.and.pencil", help: "New conversation") { store.newConversation() }
         }
         .padding(.horizontal, 16).padding(.top, 28).padding(.bottom, 12)
@@ -71,7 +71,7 @@ struct MainView: View {
         if !store.connected { return daemon.status == "missing" ? "NEXUS isn't installed yet" : "connecting…" }
         if !store.heard.isEmpty && store.state == "listening" { return "“\(store.heard)”" }
         if store.state != "idle" { return store.detail.isEmpty ? store.state : store.detail }
-        return store.voiceRunning ? "say “Nexus” · \(store.model)" : store.model
+        return store.voiceRunning ? "say “Nexus” · \(store.model)" : "microphone off · \(store.model)"
     }
 
     private var tabBar: some View {
@@ -102,6 +102,32 @@ struct MainView: View {
         }
         .padding(4)
         .background(Capsule().fill(Theme.card))
+    }
+}
+
+/// The microphone switch: on = listening for the wake word, off = the microphone is closed.
+struct MicToggle: View {
+    @Environment(NexusStore.self) private var store
+
+    var body: some View {
+        let on = store.voiceRunning
+        Button { store.setVoice(!on) } label: {
+            HStack(spacing: 5) {
+                Image(systemName: on ? "mic.fill" : "mic.slash.fill")
+                Text(on ? "Mic on" : "Mic off")
+            }
+            .font(.system(size: 12, weight: .semibold, design: .rounded))
+            .foregroundStyle(.white)
+            .fixedSize()
+            .padding(.horizontal, 11).frame(height: 30)
+            .background(Capsule().fill(on ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Theme.red)))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(!store.connected)
+        .opacity(store.connected ? 1 : 0.4)
+        .help(on ? "The microphone is on: click to turn it off" : "The microphone is off: click to turn it on")
+        .accessibilityLabel(on ? "Turn microphone off" : "Turn microphone on")
     }
 }
 

@@ -47,6 +47,8 @@ struct ChatView: View {
                 .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(focused ? Theme.pink.opacity(0.5) : Theme.hairline))
             if store.busy {
                 RoundIcon(symbol: "stop.fill", fill: AnyShapeStyle(Theme.red)) { store.cancel() }.help("Stop")
+            } else if store.state == "listening" {
+                RoundIcon(symbol: "mic.fill", fill: AnyShapeStyle(Theme.red)) { store.cancel() }.help("Listening: click to stop")
             } else if draft.trimmingCharacters(in: .whitespaces).isEmpty {
                 RoundIcon(symbol: "mic.fill", fill: AnyShapeStyle(Theme.accent)) { store.talk() }.help("Talk (⌃⌥Space)")
             } else {
