@@ -47,17 +47,6 @@ public final class NexusStore {
     public private(set) var facts: [Fact] = []
     private var usedFiles: [String] = []
 
-    // the HUD: live system numbers (sent only while it's open), voice levels and its switches
-    public private(set) var sys = SystemStats()
-    public private(set) var micLevel = 0.0
-    public private(set) var ttsLevel = 0.0
-    public private(set) var hudOnWake = true
-    public private(set) var hudBoot = true
-    public private(set) var hudSounds = true
-    /// Goes up each time the wake word is heard / a reply finishes (the HUD watches these).
-    public private(set) var wakeCount = 0
-    public private(set) var replyCount = 0
-
     private let transport: NexusTransport
 
     public init(transport: NexusTransport = UnixSocketTransport()) {
@@ -112,11 +101,6 @@ public final class NexusStore {
         send("memories", ["action": .string(action), "id": .number(Double(fact.id)), "pinned": .bool(!fact.pinned), "query": .string(query)])
     }
 
-    /// Tells the daemon the HUD is showing, so it streams system numbers (and stops when closed).
-    public func hud(_ open: Bool) { send("hud", ["open": .bool(open)]) }
-    /// key: "on_wake" | "boot" | "sounds"; saved in NEXUS's config.toml by the daemon.
-    public func setHudPref(_ key: String, _ on: Bool) { send("hud_pref", ["key": .string(key), "on": .bool(on)]) }
-
     public func dismiss(_ toast: Toast) { toasts.removeAll { $0.id == toast.id } }
 
     // MARK: messages from the daemon
@@ -142,20 +126,6 @@ public final class NexusStore {
             agents = m["agents"].array.compactMap(AgentRun.init)
             schedules = Self.schedules(m["agentSchedules"])
             library = m["library"].array.compactMap(MemoryItem.init)
-            hudOnWake = m["hudOnWake"].bool ?? true
-            hudBoot = m["hudBoot"].bool ?? true
-            hudSounds = m["hudSounds"].bool ?? true
-        case "sys":
-            sys = SystemStats(m)
-        case "level":
-            micLevel = m["mic"].double ?? 0
-            ttsLevel = m["tts"].double ?? 0
-        case "wake":
-            wakeCount += 1
-        case "hud_prefs":
-            hudOnWake = m["hudOnWake"].bool ?? hudOnWake
-            hudBoot = m["hudBoot"].bool ?? hudBoot
-            hudSounds = m["hudSounds"].bool ?? hudSounds
         case "state":
             state = m["state"].string ?? "idle"
             detail = m["detail"].str
@@ -199,7 +169,6 @@ public final class NexusStore {
             streaming = ""
             steps = []
             busy = false
-            replyCount += 1
         case "proactive":
             conversation.append(ChatMessage(role: .proactive, text: m["text"].str, time: m["time"].str))
         case "approval":

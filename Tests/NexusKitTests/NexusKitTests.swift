@@ -29,33 +29,6 @@ final class LineBufferTests: XCTestCase {
 
 @MainActor
 final class StoreTests: XCTestCase {
-    func testHudNumbersLevelsAndSwitches() {
-        let t = FakeTransport()
-        let store = NexusStore(transport: t)
-        store.handle(["t": "hello", "state": "idle", "hudOnWake": false, "hudBoot": true, "hudSounds": true])
-        XCTAssertFalse(store.hudOnWake)
-        store.handle(["t": "sys", "cpu": 24.5, "mem": ["pct": 59, "used_gb": 8.8, "total_gb": 14.9],
-                      "bat": ["pct": 84, "charging": false, "watts": 11.2], "gpu": ["asleep": true],
-                      "net": ["down_kbs": 820, "up_kbs": 64], "load": 1.2, "temp": .null, "uptime_s": 3600])
-        XCTAssertEqual(store.sys.cpu, 24.5)
-        XCTAssertEqual(store.sys.batteryPct, 84)
-        XCTAssertTrue(store.sys.gpuAsleep)
-        XCTAssertNil(store.sys.temp)
-        XCTAssertEqual(store.sys.uptime, 3600)
-        store.handle(["t": "level", "mic": 0.25, "tts": 0.5])
-        XCTAssertEqual(store.ttsLevel, 0.5)
-        store.handle(["t": "wake"])
-        XCTAssertEqual(store.wakeCount, 1)
-        store.hud(true)
-        XCTAssertEqual(t.sent.last?["cmd"].string, "hud")
-        XCTAssertEqual(t.sent.last?["open"].bool, true)
-        store.setHudPref("sounds", false)
-        XCTAssertEqual(t.sent.last?["key"].string, "sounds")
-        store.handle(["t": "hud_prefs", "hudOnWake": true, "hudBoot": false, "hudSounds": false])
-        XCTAssertFalse(store.hudSounds)
-        XCTAssertTrue(store.hudOnWake)
-    }
-
     func testHelloAgentsLibraryAndReply() {
         let t = FakeTransport()
         let store = NexusStore(transport: t)

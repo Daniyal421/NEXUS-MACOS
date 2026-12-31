@@ -1,17 +1,7 @@
 # Changelog
 
-## Unreleased — The HUD, rename it
+## Unreleased
 
-- **⌥Space opens a fullscreen HUD**: an animated core that reacts to NEXUS's voice and yours, live
-  CPU / RAM / battery gauges with network and load, agents on the left, chat and memory on the right.
-  Esc, ✕ or switching apps closes it. It follows the Mac's accent colour. The window is still in the
-  menu bar menu (Open NEXUS window).
-- **The wake word floats the core over the screen**, see-through: it never takes clicks or the
-  keyboard and fades a few seconds after the reply.
-- **Start-up sequence** when NEXUS comes online, and **short sound effects**. All three switch off in
-  Settings → HUD (saved in NEXUS's `config.toml`, shared with the Linux versions).
-- NEXUS core now reads the Mac's numbers with built-in tools (vm_stat, pmset, netstat, ps, sysctl).
-  Original artwork and sounds. Needs NEXUS from 2027-01 or later.
 - **Rename it**: say "call yourself Friday" (or run `nexus --rename Friday --also Fri,Jay` in
   Terminal). The window title bar, chat and hints use the new name right away, and it wakes to it.
   "also answer to Jay" / "stop answering to Jay" manage extra names.

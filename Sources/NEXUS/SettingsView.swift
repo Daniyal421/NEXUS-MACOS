@@ -21,15 +21,7 @@ struct SettingsView: View {
                     }
                 }
                 LabeledContent("Model", value: store.model.isEmpty ? "—" : store.model)
-                LabeledContent("Shortcuts", value: "⌥Space HUD · ⌃⌥Space talk")
-            }
-            Section("HUD") {
-                // saved in NEXUS's config.toml ([ui] hud_*), shared with the Linux versions
-                Toggle("Float the core over the screen on the wake word",
-                       isOn: Binding(get: { store.hudOnWake }, set: { store.setHudPref("on_wake", $0) }))
-                Toggle("Start-up sequence when NEXUS comes online",
-                       isOn: Binding(get: { store.hudBoot }, set: { store.setHudPref("boot", $0) }))
-                Toggle("Sound effects", isOn: Binding(get: { store.hudSounds }, set: { store.setHudPref("sounds", $0) }))
+                LabeledContent("Shortcuts", value: "⌥Space open · ⌃⌥Space talk")
             }
             Section("Startup") {
                 // Off until you turn it on: NEXUS never changes your login items by itself.
