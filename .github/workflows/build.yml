@@ -64,7 +64,7 @@ jobs:
         run: |
           brew install poppler portaudio
           python -m pip install --upgrade pip
-          pip install -e "core[dev,vision,companion]" scipy
+          pip install -e "core[dev,vision,companion,phone]" scipy
       - name: macOS backend is selected and its scripts compile
         working-directory: core
         run: |
