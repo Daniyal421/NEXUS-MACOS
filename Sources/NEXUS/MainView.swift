@@ -55,7 +55,7 @@ struct MainView: View {
         HStack(spacing: 12) {
             Orb(state: store.connected ? store.state : "idle", size: 30)
             VStack(alignment: .leading, spacing: 1) {
-                Text("NEXUS").font(.system(size: 15, weight: .heavy, design: .rounded)).tracking(1.5)
+                Text(store.name.uppercased()).font(.system(size: 15, weight: .heavy, design: .rounded)).tracking(1.5)
                 Text(subtitle).font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()

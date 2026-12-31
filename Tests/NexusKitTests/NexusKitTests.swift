@@ -33,7 +33,7 @@ final class StoreTests: XCTestCase {
         let t = FakeTransport()
         let store = NexusStore(transport: t)
         store.handle([
-            "t": "hello", "state": "idle", "mode": "normal", "version": "0.1",
+            "t": "hello", "state": "idle", "mode": "normal", "version": "0.1", "name": "Friday",
             "conversation": [["role": "user", "text": "hi", "time": "10:00"]],
             "agents": [["id": "a1", "goal": "tidy downloads", "state": "running", "created": 5,
                         "steps": [["text": "List files", "state": "done", "result": "12 files"]],
@@ -42,6 +42,9 @@ final class StoreTests: XCTestCase {
                          "status": "ready", "chunks": 4]],
         ])
         XCTAssertEqual(store.conversation.count, 1)
+        XCTAssertEqual(store.name, "Friday")
+        store.handle(["t": "name", "name": "Jarvis", "wakeWord": "jarvis"])
+        XCTAssertEqual(store.name, "Jarvis")
         XCTAssertEqual(store.activeAgent?.goal, "tidy downloads")
         XCTAssertEqual(store.library.first?.tags, ["home"])
 

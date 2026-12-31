@@ -16,6 +16,8 @@ public final class NexusStore {
     public private(set) var mode = "normal"
     public private(set) var cuteEnabled = true
     public private(set) var model = ""
+    /// What the assistant is called ("call yourself Friday" / `nexus --rename`).
+    public private(set) var name = "NEXUS"
     public private(set) var voiceRunning = false
     public private(set) var micMuted = false
     public private(set) var heard = ""
@@ -114,6 +116,7 @@ public final class NexusStore {
             mode = m["mode"].string ?? "normal"
             cuteEnabled = m["cuteEnabled"].bool ?? true
             model = m["model"].str
+            name = m["name"].string ?? "NEXUS"
             voiceRunning = m["voiceRunning"].bool ?? false
             micMuted = m["micMuted"].bool ?? false
             conversation = m["conversation"].array.map {
@@ -128,6 +131,8 @@ public final class NexusStore {
             detail = m["detail"].str
         case "mode":
             mode = m["mode"].string ?? mode
+        case "name":
+            name = m["name"].string ?? name
         case "voice":
             voiceRunning = m["running"].bool ?? voiceRunning
         case "mic":

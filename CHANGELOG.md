@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Rename it**: say "call yourself Friday" (or run `nexus --rename Friday --also Fri,Jay` in
+  Terminal). The window title bar, chat and hints use the new name right away, and it wakes to it.
+  "also answer to Jay" / "stop answering to Jay" manage extra names.
+
 ## 0.3.0: one-download install
 
 - **Drag-and-drop install**: download the disk image, drag NEXUS to Applications, open it. A Setup

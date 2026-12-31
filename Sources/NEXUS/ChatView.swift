@@ -36,7 +36,7 @@ struct ChatView: View {
 
     private var composer: some View {
         HStack(alignment: .bottom, spacing: 8) {
-            TextField("Ask NEXUS anything…", text: $draft, axis: .vertical)
+            TextField("Ask \(store.name) anything…", text: $draft, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.system(size: 13, design: .rounded))
                 .lineLimit(1...6)
@@ -77,6 +77,7 @@ struct RoundIcon: View {
 }
 
 struct Bubble: View {
+    @Environment(NexusStore.self) private var store
     let message: ChatMessage
     @State private var showSteps = false
 
@@ -84,7 +85,7 @@ struct Bubble: View {
         let mine = message.role == .user
         VStack(alignment: mine ? .trailing : .leading, spacing: 4) {
             if message.role == .proactive {
-                Label("NEXUS", systemImage: "sparkles").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.pink)
+                Label(store.name, systemImage: "sparkles").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.pink)
             }
             Text(markdown(message.text))
                 .font(.system(size: 13, design: .rounded))
