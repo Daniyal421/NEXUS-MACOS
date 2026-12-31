@@ -85,7 +85,7 @@ public struct AgentRun: Identifiable, Equatable {
     }
 }
 
-public struct LibraryItem: Identifiable, Equatable {
+public struct MemoryItem: Identifiable, Equatable {
     public var id: Int
     public var title: String
     public var kind: String

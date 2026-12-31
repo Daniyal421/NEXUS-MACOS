@@ -34,8 +34,8 @@ public final class NexusStore {
     public var activeAgent: AgentRun? { agents.first { $0.isActive } }
 
     // memory
-    public private(set) var library: [LibraryItem] = []
-    public private(set) var librarySearch: (query: String, items: [LibraryItem])?
+    public private(set) var library: [MemoryItem] = []
+    public private(set) var librarySearch: (query: String, items: [MemoryItem])?
     public private(set) var libraryText: (id: Int, text: String)?
     public private(set) var facts: [Fact] = []
     private var usedFiles: [String] = []
@@ -113,7 +113,7 @@ public final class NexusStore {
             approval = Approval(m["approval"])
             agents = m["agents"].array.compactMap(AgentRun.init)
             schedules = Self.schedules(m["agentSchedules"])
-            library = m["library"].array.compactMap(LibraryItem.init)
+            library = m["library"].array.compactMap(MemoryItem.init)
         case "state":
             state = m["state"].string ?? "idle"
             detail = m["detail"].str
@@ -176,9 +176,9 @@ public final class NexusStore {
         case "agent_schedules":
             schedules = Self.schedules(m["items"])
         case "library":
-            library = m["items"].array.compactMap(LibraryItem.init)
+            library = m["items"].array.compactMap(MemoryItem.init)
         case "library_search":
-            librarySearch = (m["query"].str, m["items"].array.compactMap(LibraryItem.init))
+            librarySearch = (m["query"].str, m["items"].array.compactMap(MemoryItem.init))
         case "library_text":
             libraryText = (m["id"].int ?? 0, m["text"].str)
         case "library_used":

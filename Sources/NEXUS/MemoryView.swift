@@ -11,7 +11,7 @@ struct MemoryView: View {
     @State private var noteOpen = false
     @State private var note = ""
 
-    private var shown: [LibraryItem] {
+    private var shown: [MemoryItem] {
         if !query.isEmpty, let s = store.librarySearch, s.query == query { return s.items }
         return store.library
     }
@@ -134,7 +134,7 @@ struct MemoryView: View {
 }
 
 struct LibraryRow: View {
-    let item: LibraryItem
+    let item: MemoryItem
     @Environment(NexusStore.self) private var store
     @State private var editing = false
     @State private var viewing = false
