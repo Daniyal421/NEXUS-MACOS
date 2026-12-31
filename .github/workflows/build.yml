@@ -13,7 +13,7 @@ permissions:
 jobs:
   app:
     name: App (build, unit tests, .app + .dmg)
-    runs-on: macos-14   # Apple silicon
+    runs-on: macos-latest   # Apple silicon
     steps:
       - uses: actions/checkout@v4
         with:
@@ -50,7 +50,7 @@ jobs:
 
   core:
     name: NEXUS core on macOS (tests)
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -84,7 +84,7 @@ jobs:
 
   installer:
     name: Installer (dry run)
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - name: Dry run with defaults
