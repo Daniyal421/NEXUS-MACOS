@@ -62,6 +62,10 @@ jobs:
   core:
     name: NEXUS core on macOS (tests)
     runs-on: macos-latest
+    # GitHub runs at most two macOS jobs at once for this repo; a third waited, never got a
+    # machine and was cancelled after 15 minutes. Starting after the short installer check keeps
+    # it to two.
+    needs: installer
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
