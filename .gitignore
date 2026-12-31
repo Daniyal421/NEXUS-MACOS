@@ -1,0 +1,22 @@
+# Swift / Xcode
+.build/
+.swiftpm/
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+DerivedData/
+Package.resolved
+
+# build output
+dist/
+*.dmg
+*.app/
+
+# macOS
+.DS_Store
+
+# never commit secrets or personal data
+*.key
+secrets/
+config.toml
+!templates/config.toml
+.env
