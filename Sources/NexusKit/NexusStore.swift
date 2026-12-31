@@ -20,6 +20,11 @@ public final class NexusStore {
     public private(set) var micMuted = false
     public private(set) var heard = ""
 
+    // Away mode and the phone app
+    public private(set) var awayOn = false
+    public private(set) var awaySteps: [String] = []
+    public private(set) var phoneAppRunning = false
+
     // chat
     public private(set) var conversation: [ChatMessage] = []
     public private(set) var streaming = ""
@@ -68,6 +73,7 @@ public final class NexusStore {
     public func talk() { send("activate") }
     public func newConversation() { send("new") }
     public func toggleMode() { send("mode", ["name": "toggle"]) }
+    public func setAway(_ on: Bool) { send("away", ["on": .bool(on)]) }
     public func setVoice(_ on: Bool) { send("voice", ["enabled": .bool(on)]) }
     public func answer(_ approval: Approval, allow: Bool) {
         send("approve", ["id": .string(approval.id), "approved": .bool(allow)])
@@ -101,6 +107,9 @@ public final class NexusStore {
         switch m["t"].str {
         case "hello":
             version = m["version"].str
+            awayOn = m["away"]["on"].bool ?? false
+            awaySteps = m["away"]["steps"].array.compactMap { $0.string }
+            phoneAppRunning = m["remote"]["running"].bool ?? false
             state = m["state"].string ?? "idle"
             mode = m["mode"].string ?? "normal"
             cuteEnabled = m["cuteEnabled"].bool ?? true
@@ -175,6 +184,11 @@ public final class NexusStore {
             agents = m["runs"].array.compactMap(AgentRun.init)
         case "agent_schedules":
             schedules = Self.schedules(m["items"])
+        case "away":
+            awayOn = m["on"].bool ?? false
+            awaySteps = m["steps"].array.compactMap { $0.string }
+        case "remote":
+            phoneAppRunning = m["running"].bool ?? false
         case "library":
             library = m["items"].array.compactMap(MemoryItem.init)
         case "library_search":

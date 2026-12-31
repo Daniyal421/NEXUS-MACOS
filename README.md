@@ -79,7 +79,9 @@ stops it when you quit. Set `NEXUS_BIN` to use another install.
 | Chat | type and press Return; the mic button talks; ■ stops |
 | Agents | give a goal and press Start; Pause / Resume / Stop; earlier runs; scheduled goals (✕ removes) |
 | Memory | drop files or click to choose; “Type or paste a note”; the switch keeps an item out of answers; ⋯ → view, rename / tag, delete |
-| Menu bar icon | open, talk, switch mode, voice on/off, permissions, settings, quit |
+| Menu bar icon | open, talk, switch mode, voice on/off, **Away mode**, permissions, settings, quit |
+| Away mode | the display sleeps, the mic stops, the model unloads between requests, the Mac is kept awake while plugged in; NEXUS and agents keep working for your phone |
+| iPhone | the NEXUS phone app: install Tailscale on the Mac and the iPhone, then `nexus --setup-phone` and `nexus --pair` ([guide](https://github.com/Daniyal421/NEXUS/blob/master/docs/PHONE.md)) |
 
 Settings (⌘, from the menu): voice, mode, **Open NEXUS when I log in** (off until you turn it
 on), restart NEXUS, open the config file, show the log (`~/Library/Logs/NEXUS/daemon.log`),

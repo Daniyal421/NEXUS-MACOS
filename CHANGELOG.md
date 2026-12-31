@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0: Away mode, phone app, Phonon
+
+- Menu bar: **Away mode** switch (display sleeps, mic off, model unloaded between requests, kept
+  awake while plugged in; NEXUS and agents keep working).
+- The NEXUS iPhone app works with a Mac too: Tailscale (the Mac app is found automatically), then
+  `nexus --setup-phone` and `nexus --pair`.
+- The installer offers Phonon 2.5 speech recognition (MLX on Apple silicon) and adds `qrencode`.
+- NEXUS core fixes found by this repo's CI: the app can now connect (LOCAL_PEERCRED), process
+  watching and the lock-screen check work without /proc, and the Python sandbox runs on macOS.
+
 ## 0.1.0 — first release
 
 - Native SwiftUI menu-bar app for macOS 14+: chat with streaming replies and live tool steps,

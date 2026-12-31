@@ -7,7 +7,7 @@
 #   scripts/install.sh --dry-run    show what would happen, change nothing
 #   scripts/install.sh --help
 #
-# Unattended: WANT_CUTE WANT_EXTRA_MODELS WANT_OLLAMA_AT_LOGIN WANT_APP (y/n), NEXUS_CITY,
+# Unattended: WANT_CUTE WANT_EXTRA_MODELS WANT_OLLAMA_AT_LOGIN WANT_APP WANT_PHONON (y/n), NEXUS_CITY,
 # ELEVENLABS_API_KEY, ELEVENLABS_VOICE_ID (cute), NORMAL_VOICE_ID can be set in the environment.
 #
 # What it changes: Homebrew packages (after asking), ~/Library/NEXUS (NEXUS, whisper.cpp, models),
@@ -22,7 +22,7 @@ NEXUS_DIR="$BASE/core"
 WHISPER_DIR="$BASE/whisper.cpp"
 OLLAMA_MODELS=(qwen3:4b-instruct qwen2.5-coder:3b nomic-embed-text gemma3:4b)
 EXTRA_MODELS=(qwen3:4b qwen3:1.7b llama3.2:3b)
-BREW_PACKAGES=(git python@3.12 uv cmake ollama mpv poppler portaudio ffmpeg)
+BREW_PACKAGES=(git python@3.12 uv cmake ollama mpv poppler portaudio ffmpeg qrencode)
 
 YES=0 DRY=0
 for arg in "$@"; do
@@ -87,6 +87,7 @@ fi
 yn WANT_EXTRA_MODELS "Download extra language models too (about 7 GB more)?" "${WANT_EXTRA_MODELS:-n}"
 yn WANT_OLLAMA_AT_LOGIN "Start Ollama (the local model server) automatically when you log in?" "${WANT_OLLAMA_AT_LOGIN:-y}"
 yn WANT_APP "Build the NEXUS menu-bar app and put it in /Applications? (needs Xcode or its Command Line Tools)" "${WANT_APP:-y}"
+yn WANT_PHONON "Use Phonon 2.5 speech recognition (offline, runs on the Apple GPU via MLX)?" "${WANT_PHONON:-y}"
 
 # ── 2. Homebrew packages ─────────────────────────────────────────────────
 step "Homebrew packages"
@@ -112,7 +113,7 @@ else
 fi
 PY="$(brew --prefix python@3.12)/bin/python3.12"
 run uv venv --allow-existing --python "$PY" "$NEXUS_DIR/.venv"
-run uv pip install --python "$NEXUS_DIR/.venv/bin/python" -e "${NEXUS_DIR}[voice,vision,companion]"
+run uv pip install --python "$NEXUS_DIR/.venv/bin/python" -e "${NEXUS_DIR}[voice,vision,companion,phone]"
 ok "Python environment ready"
 
 if [[ -x "$WHISPER_DIR/build/bin/whisper-cli" && -x "$WHISPER_DIR/build/bin/whisper-server" ]]; then
@@ -168,6 +169,9 @@ unset ELEVENLABS_API_KEY
 run mkdir -p "$HOME/.local/bin"
 run ln -sfn "$NEXUS_DIR/.venv/bin/nexus" "$HOME/.local/bin/nexus"
 ok "'nexus' command in ~/.local/bin"
+if [[ $WANT_PHONON == y ]]; then
+    run "$NEXUS_DIR/.venv/bin/nexus" --setup-phonon --yes || warn "Phonon didn't install; whisper.cpp is used. Later: nexus --setup-phonon"
+fi
 
 # ── 5. the app ───────────────────────────────────────────────────────────
 if [[ $WANT_APP == y ]]; then

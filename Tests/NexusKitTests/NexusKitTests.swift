@@ -87,4 +87,18 @@ final class StoreTests: XCTestCase {
         store.submit("   ")
         XCTAssertEqual(t.sent.count, 3)
     }
+
+    func testAwayMode() {
+        let t = FakeTransport()
+        let store = NexusStore(transport: t)
+        store.handle(["t": "hello", "state": "idle", "away": ["on": false], "remote": ["running": true]])
+        XCTAssertFalse(store.awayOn)
+        XCTAssertTrue(store.phoneAppRunning)
+        store.setAway(true)
+        XCTAssertEqual(t.sent.last?["cmd"].string, "away")
+        XCTAssertEqual(t.sent.last?["on"].bool, true)
+        store.handle(["t": "away", "on": true, "steps": ["screen off", "power-saver profile"]])
+        XCTAssertTrue(store.awayOn)
+        XCTAssertEqual(store.awaySteps, ["screen off", "power-saver profile"])
+    }
 }
