@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>NEXUS</string>
+    <key>CFBundleDisplayName</key><string>NEXUS</string>
+    <key>CFBundleIdentifier</key><string>org.nexus.mac</string>
+    <key>CFBundleExecutable</key><string>NEXUS</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>@VERSION@</string>
+    <key>CFBundleVersion</key><string>@BUILD@</string>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>LSUIElement</key><true/>
+    <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>NEXUS listens for “Nexus” and your requests. Speech is recognised on this Mac.</string>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>NEXUS controls apps and System Events when you ask it to (windows, typing, shortcuts).</string>
+    <key>NSHumanReadableCopyright</key><string>MIT licensed. Part of the NEXUS project.</string>
+</dict>
+</plist>
