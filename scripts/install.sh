@@ -6,6 +6,7 @@
 #   scripts/install.sh --yes        accept the defaults (an ElevenLabs key can come from the environment)
 #   scripts/install.sh --dry-run    show what would happen, change nothing
 #   scripts/install.sh --help
+#   scripts/install.sh --app        run by NEXUS.app's Setup window: no questions, progress markers
 #
 # Unattended: WANT_CUTE WANT_EXTRA_MODELS WANT_OLLAMA_AT_LOGIN WANT_APP WANT_PHONON (y/n), NEXUS_CITY,
 # ELEVENLABS_API_KEY, ELEVENLABS_VOICE_ID (cute), NORMAL_VOICE_ID can be set in the environment.
@@ -24,21 +25,24 @@ OLLAMA_MODELS=(qwen3:4b-instruct qwen2.5-coder:3b nomic-embed-text gemma3:4b)
 EXTRA_MODELS=(qwen3:4b qwen3:1.7b llama3.2:3b)
 BREW_PACKAGES=(git python@3.12 uv cmake ollama mpv poppler portaudio ffmpeg qrencode)
 
-YES=0 DRY=0
+YES=0 DRY=0 APP=0
 for arg in "$@"; do
     case "$arg" in
         --yes|-y) YES=1 ;;
         --dry-run|-n) DRY=1 ;;
+        --app) APP=1 YES=1; WANT_APP="${WANT_APP:-n}" ;;   # the app is already installed: it's running this
         --help|-h) awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; exit 0 ;;
         *) echo "Unknown option: $arg (try --help)" >&2; exit 2 ;;
     esac
 done
 
 c_head=$'\033[1;35m' c_ok=$'\033[1;32m' c_warn=$'\033[1;33m' c_err=$'\033[1;31m' c_dim=$'\033[2m' c_off=$'\033[0m'
-step() { printf '\n%s==>%s %s\n' "$c_head" "$c_off" "$*"; }
-ok()   { printf '   %s✓%s %s\n' "$c_ok" "$c_off" "$*"; }
-warn() { printf '   %s!%s %s\n' "$c_warn" "$c_off" "$*" >&2; WARNINGS+=("$*"); }
-die()  { printf '%sError:%s %s\n' "$c_err" "$c_off" "$*" >&2; exit 1; }
+if [[ $APP == 1 ]]; then c_head="" c_ok="" c_warn="" c_err="" c_dim="" c_off=""; fi
+# In --app mode each line the Setup window cares about starts with @@ (the rest goes to its log).
+step() { (( APP )) && printf '@@STEP %s\n' "$*"; printf '\n%s==>%s %s\n' "$c_head" "$c_off" "$*"; }
+ok()   { (( APP )) && printf '@@OK %s\n' "$*"; printf '   %s✓%s %s\n' "$c_ok" "$c_off" "$*"; }
+warn() { (( APP )) && printf '@@WARN %s\n' "$*"; printf '   %s!%s %s\n' "$c_warn" "$c_off" "$*" >&2; WARNINGS+=("$*"); }
+die()  { (( APP )) && printf '@@FAIL %s\n' "$*"; printf '%sError:%s %s\n' "$c_err" "$c_off" "$*" >&2; exit 1; }
 WARNINGS=()
 run() { if (( DRY )); then printf '   %s$ %s%s\n' "$c_dim" "$*" "$c_off"; return 0; fi; "$@"; }
 ask() {  # ask <var> <question> <default>
@@ -67,7 +71,7 @@ ARCH="$(uname -m)"
 [[ "$ARCH" == arm64 ]] || warn "Intel Mac: NEXUS works, but local models run on the CPU and are slower than on Apple silicon."
 
 # ── 1. questions ─────────────────────────────────────────────────────────
-step "A few questions first (Enter = the default in brackets)"
+(( APP )) || step "A few questions first (Enter = the default in brackets)"
 ask NEXUS_CITY "Your city, for weather (optional):" "${NEXUS_CITY:-}"
 yn WANT_CUTE "Do you want cute mode as well as the normal butler?" "${WANT_CUTE:-y}"
 HAVE_KEY=n
@@ -91,7 +95,9 @@ yn WANT_PHONON "Use Phonon 2.5 speech recognition (offline, runs on the Apple GP
 
 # ── 2. Homebrew packages ─────────────────────────────────────────────────
 step "Homebrew packages"
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"   # the app starts with a minimal PATH
 if ! command -v brew >/dev/null; then
+    (( APP )) && printf '@@NEEDBREW\n'
     die "Homebrew is needed: install it from https://brew.sh, then run this again."
 fi
 missing=()
@@ -104,7 +110,7 @@ fi
 ok "Packages ready"
 
 # ── 3. NEXUS ─────────────────────────────────────────────────────────────
-step "NEXUS"
+step "NEXUS itself"
 run mkdir -p "$BASE"
 if [[ -d "$NEXUS_DIR/.git" ]]; then
     run git -C "$NEXUS_DIR" pull --ff-only || warn "couldn't update $NEXUS_DIR (local changes?)"
@@ -116,6 +122,7 @@ run uv venv --allow-existing --python "$PY" "$NEXUS_DIR/.venv"
 run uv pip install --python "$NEXUS_DIR/.venv/bin/python" -e "${NEXUS_DIR}[voice,vision,companion,phone]"
 ok "Python environment ready"
 
+step "Speech recognition and voices"
 if [[ -x "$WHISPER_DIR/build/bin/whisper-cli" && -x "$WHISPER_DIR/build/bin/whisper-server" ]]; then
     ok "whisper.cpp already built"
 else
@@ -135,6 +142,7 @@ for f in kokoro-v1.0.onnx voices-v1.0.bin; do
 done
 ok "Speech models and voices"
 
+step "Language models (the biggest download, about 8 GB)"
 if [[ $WANT_OLLAMA_AT_LOGIN == y ]]; then
     run brew services start ollama || warn "couldn't register Ollama with brew services"
 elif ! curl -fs http://127.0.0.1:11434/api/version >/dev/null 2>&1; then
@@ -170,6 +178,7 @@ run mkdir -p "$HOME/.local/bin"
 run ln -sfn "$NEXUS_DIR/.venv/bin/nexus" "$HOME/.local/bin/nexus"
 ok "'nexus' command in ~/.local/bin"
 if [[ $WANT_PHONON == y ]]; then
+    step "Phonon speech recognition"
     run "$NEXUS_DIR/.venv/bin/nexus" --setup-phonon --yes || warn "Phonon didn't install; whisper.cpp is used. Later: nexus --setup-phonon"
 fi
 
@@ -186,6 +195,7 @@ if [[ $WANT_APP == y ]]; then
     fi
 fi
 
+(( APP )) && { printf '@@DONE\n'; exit 0; }
 step "Done"
 echo "   Open NEXUS from Applications (the first time: right-click → Open, since it isn't notarised)."
 echo "   It asks for Microphone, Accessibility, Screen Recording and Automation, then lives in the menu bar."

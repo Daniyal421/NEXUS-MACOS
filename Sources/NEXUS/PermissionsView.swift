@@ -43,7 +43,7 @@ struct PermissionsView: View {
             }
 
             if daemon.status == "missing" {
-                Label("NEXUS itself isn't installed yet: run scripts/install.sh from the NEXUS-MACOS repo.", systemImage: "exclamationmark.triangle.fill")
+                Label("NEXUS itself isn't set up yet: choose Set up NEXUS from the menu-bar icon.", systemImage: "exclamationmark.triangle.fill")
                     .font(.system(size: 11)).foregroundStyle(Theme.amber)
             }
             Text("After allowing Accessibility or Screen Recording, macOS may ask you to reopen NEXUS.")

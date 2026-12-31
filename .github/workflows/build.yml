@@ -35,6 +35,16 @@ jobs:
           lipo -archs dist/NEXUS.app/Contents/MacOS/NEXUS | grep -q x86_64
           codesign --verify --strict --verbose=2 dist/NEXUS.app
           test -f dist/NEXUS.app/Contents/Resources/AppIcon.icns
+          test -x dist/NEXUS.app/Contents/Resources/setup/scripts/install.sh
+          test -f dist/NEXUS.app/Contents/Resources/setup/templates/config.toml
+      - name: Setup window's installer mode (dry run) reports its progress
+        run: |
+          out="$(dist/NEXUS.app/Contents/Resources/setup/scripts/install.sh --app --dry-run)"
+          echo "$out" | grep '^@@' | tee /dev/stderr
+          echo "$out" | grep -q '^@@STEP Homebrew packages'
+          echo "$out" | grep -q '^@@STEP Language models'
+          echo "$out" | grep -q '^@@DONE'
+          ! echo "$out" | grep -q '^@@FAIL'
       - name: Launch smoke test (starts, stays up, quits)
         run: |
           dist/NEXUS.app/Contents/MacOS/NEXUS &

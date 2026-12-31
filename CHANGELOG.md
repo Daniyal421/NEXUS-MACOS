@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0: one-download install
+
+- **Drag-and-drop install**: download the disk image, drag NEXUS to Applications, open it. A Setup
+  window asks a few questions, then installs everything with a live progress list (log in
+  `~/Library/Logs/NEXUS/setup.log`). If Homebrew is missing it shows the command to paste.
+- The installer has an `--app` mode for this (no questions, progress markers); the terminal install
+  still works as before.
+
 ## 0.2.0: Away mode, phone app, Phonon
 
 - Menu bar: **Away mode** switch (display sleeps, mic off, model unloaded between requests, kept

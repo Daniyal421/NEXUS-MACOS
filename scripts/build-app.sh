@@ -32,6 +32,10 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/NEXUS"
 sed -e "s/@VERSION@/$VERSION/" -e "s/@BUILD@/$BUILD/" Resources/Info.plist > "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
+# the installer the Setup window runs on first launch (and its config template)
+mkdir -p "$APP/Contents/Resources/setup/scripts" "$APP/Contents/Resources/setup/templates"
+cp scripts/install.sh "$APP/Contents/Resources/setup/scripts/"
+cp templates/config.toml "$APP/Contents/Resources/setup/templates/"
 
 # icon: AppIcon.png → AppIcon.icns
 ICONSET="$(mktemp -d)/AppIcon.iconset"

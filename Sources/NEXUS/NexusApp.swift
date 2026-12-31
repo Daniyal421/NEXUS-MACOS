@@ -20,6 +20,15 @@ struct NexusApp: App {
         .windowResizability(.contentMinSize)
         .defaultPosition(.topTrailing)
 
+        Window("Set up NEXUS", id: "setup") {
+            SetupView()
+                .background(OpenWindowBridge())
+                .environment(delegate.setup)
+                .environment(delegate.daemon)
+        }
+        .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentSize)
+
         Window("Welcome to NEXUS", id: "welcome") {
             PermissionsView()
                 .background(OpenWindowBridge())
@@ -75,6 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let store = NexusStore()
     let daemon = DaemonController()
     let permissions = Permissions()
+    let setup = SetupController()
     private var hotkeys: HotKeys?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -86,7 +96,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .init(keyCode: 49, modifiers: [.option]) { WindowOpener.toggleMain() },
             .init(keyCode: 49, modifiers: [.option, .control]) { [weak self] in self?.store.talk() },
         ])
-        if !UserDefaults.standard.bool(forKey: "welcomeDone") || !permissions.allGranted {
+        if daemon.status == "missing" {
+            // first launch from the disk image: install NEXUS itself, then the permissions screen
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { WindowOpener.show("setup") }
+        } else if !UserDefaults.standard.bool(forKey: "welcomeDone") || !permissions.allGranted {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { WindowOpener.show("welcome") }
         }
     }
@@ -128,6 +141,9 @@ struct MenuBarMenu: View {
         Toggle("Away mode (low power, keeps working)", isOn: Binding(get: { store.awayOn }, set: { store.setAway($0) }))
         Divider()
         Text(store.connected ? "Connected · \(store.model)" : "NEXUS: \(daemon.status)")
+        if daemon.status == "missing" {
+            Button("Set up NEXUS…") { openWindow(id: "setup"); NSApp.activate(ignoringOtherApps: true) }
+        }
         Button("Permissions…") { openWindow(id: "welcome"); NSApp.activate(ignoringOtherApps: true) }
         SettingsLink { Text("Settings…") }
         Divider()

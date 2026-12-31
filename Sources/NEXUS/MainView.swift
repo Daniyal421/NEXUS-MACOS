@@ -132,9 +132,10 @@ struct DisconnectedView: View {
             Spacer()
             Orb(state: "thinking", size: 64)
             if daemon.status == "missing" {
-                Text("NEXUS isn't installed on this Mac yet").font(.headline)
-                Text("Run the installer from the NEXUS-MACOS repo (scripts/install.sh). It sets up the local models and voices, then this app connects by itself.")
+                Text("NEXUS isn't set up on this Mac yet").font(.headline)
+                Text("Setup downloads the local models and voices (about 10 GB), then this app connects by itself.")
                     .multilineTextAlignment(.center).foregroundStyle(.secondary).font(.callout).padding(.horizontal, 40)
+                PillButton(title: "Set up NEXUS", symbol: "arrow.down.circle.fill", prominent: true) { WindowOpener.show("setup") }
             } else if daemon.status == "crashed" {
                 Text("NEXUS stopped unexpectedly").font(.headline)
                 Text("The log is in ~/Library/Logs/NEXUS/daemon.log").foregroundStyle(.secondary).font(.callout)

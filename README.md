@@ -34,30 +34,33 @@ It's the same NEXUS as the Linux editions: one core, so new features arrive here
 
 ## Install
 
+1. Download **NEXUS-x.y.z.dmg** from the [latest release](https://github.com/Daniyal421/NEXUS-MACOS/releases/latest).
+2. Open it and drag **NEXUS** into **Applications**.
+3. Open NEXUS. The app is signed ad hoc rather than with an Apple Developer ID, so the first
+   time macOS asks: right-click → **Open** (or System Settings → Privacy & Security → Open Anyway).
+4. The **Setup** window asks a few things (cute mode, Phonon, an optional ElevenLabs key and voice
+   IDs, your city), then press **Install** and watch it work. It takes a while: about 10 GB of models.
+5. **Start NEXUS**, allow the four permissions on the welcome screen, done. It lives in the menu bar.
+
+Setup needs [Homebrew](https://brew.sh). If it isn't installed, the Setup window shows the one
+command to paste into Terminal (it asks for your Mac password), then carries on.
+
+What Setup installs: Homebrew packages (git, python 3.12, uv, cmake, ollama, mpv, poppler,
+portaudio, ffmpeg, qrencode); NEXUS in `~/Library/NEXUS/core` with its own Python environment;
+whisper.cpp with Metal, speech models and Kokoro voices; local language models through Ollama;
+optionally Phonon 2.5; settings in `~/.config/nexus/config.toml` (an ElevenLabs key goes in
+`~/.config/nexus/secrets/elevenlabs.key`, mode 600, never in the config). Its log is in
+`~/Library/Logs/NEXUS/setup.log`. Running it again updates NEXUS and keeps your settings.
+
+### From the terminal instead
+
 ```bash
 git clone https://github.com/Daniyal421/NEXUS-MACOS
 cd NEXUS-MACOS
-scripts/install.sh
+scripts/install.sh            # asks first; --yes takes the defaults; --dry-run changes nothing
 ```
 
-It asks its questions first (city for weather, cute mode, an optional ElevenLabs key and voice
-IDs, extra models, Ollama at login, the app), shows the Homebrew packages it wants and asks before
-installing them, then does the rest by itself:
-
-1. Homebrew packages: git, python 3.12, uv, cmake, ollama, mpv, poppler, portaudio, ffmpeg.
-2. NEXUS into `~/Library/NEXUS/core` with its own Python environment.
-3. whisper.cpp built with Metal, speech models and Kokoro voices.
-4. Local language models through Ollama.
-5. Settings in `~/.config/nexus/config.toml` (an ElevenLabs key goes in
-   `~/.config/nexus/secrets/elevenlabs.key`, mode 600, never in the config).
-6. `NEXUS.app` built from this repo and copied to `/Applications`.
-
-`scripts/install.sh --dry-run` shows every step without changing anything; `--yes` takes the
-defaults. Re-running it updates NEXUS and keeps your settings.
-
-Then open **NEXUS** from Applications. Because the app is signed ad hoc rather than with an Apple
-Developer ID, macOS asks the first time: right-click → **Open** (or System Settings → Privacy &
-Security → Open Anyway). The welcome screen walks through the four permissions.
+This does the same, and also builds NEXUS.app from source and copies it to `/Applications`.
 
 ### Just the app
 
