@@ -37,6 +37,7 @@ jobs:
           test -f dist/NEXUS.app/Contents/Resources/AppIcon.icns
           test -x dist/NEXUS.app/Contents/Resources/setup/scripts/install.sh
           test -f dist/NEXUS.app/Contents/Resources/setup/templates/config.toml
+          test -f dist/NEXUS.app/Contents/Resources/sounds/open.wav
       - name: Setup window's installer mode (dry run) reports its progress
         run: |
           out="$(dist/NEXUS.app/Contents/Resources/setup/scripts/install.sh --app --dry-run)"

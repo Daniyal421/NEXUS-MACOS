@@ -86,14 +86,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let permissions = Permissions()
     let setup = SetupController()
     private var hotkeys: HotKeys?
+    private(set) var hud: HUDController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)  // menu-bar app: no Dock icon
         daemon.start()
         store.start()
+        hud = HUDController(store: store, daemon: daemon)
+        HUDController.shared = hud
         hotkeys = HotKeys([
-            // ⌥Space: open / close NEXUS · ⌃⌥Space: talk now (no wake word)
-            .init(keyCode: 49, modifiers: [.option]) { WindowOpener.toggleMain() },
+            // ⌥Space: the fullscreen HUD (Esc closes) · ⌃⌥Space: talk now (no wake word)
+            .init(keyCode: 49, modifiers: [.option]) { [weak self] in self?.hud?.toggle() },
             .init(keyCode: 49, modifiers: [.option, .control]) { [weak self] in self?.store.talk() },
         ])
         if daemon.status == "missing" {
@@ -132,7 +135,8 @@ struct MenuBarMenu: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Button("Open NEXUS  (⌥Space)") { openWindow(id: "main"); NSApp.activate(ignoringOtherApps: true) }
+        Button("Open the HUD  (⌥Space)") { HUDController.shared?.openFull() }
+        Button("Open NEXUS window") { openWindow(id: "main"); NSApp.activate(ignoringOtherApps: true) }
         Button("Talk now  (⌃⌥Space)") { store.talk() }
         Divider()
         Button(store.mode == "cute" ? "Switch to normal mode" : "Switch to cute mode") { store.toggleMode() }

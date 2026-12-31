@@ -36,6 +36,7 @@ printf 'APPL????' > "$APP/Contents/PkgInfo"
 mkdir -p "$APP/Contents/Resources/setup/scripts" "$APP/Contents/Resources/setup/templates"
 cp scripts/install.sh "$APP/Contents/Resources/setup/scripts/"
 cp templates/config.toml "$APP/Contents/Resources/setup/templates/"
+cp -R Resources/sounds "$APP/Contents/Resources/"   # the HUD's sound effects (original, synthesised)
 
 # icon: AppIcon.png → AppIcon.icns
 ICONSET="$(mktemp -d)/AppIcon.iconset"
