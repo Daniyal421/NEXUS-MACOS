@@ -118,7 +118,7 @@ jobs:
           ~/Library/NEXUS/bin/uv --version
           ~/.local/bin/nexus --version
           ~/Library/NEXUS/core/.venv/bin/python -c "import pypdf, sounddevice, websockets; print('python deps ok')"
-          test -x ~/Library/NEXUS/ollama/ollama && ~/Library/NEXUS/ollama/ollama --version
+          test -x ~/Library/NEXUS/ollama/ollama   # (--version exits 1 while no server runs)
           test -x ~/.local/share/nexus/phonon/.venv/bin/fermion
           test -s ~/.local/share/nexus/voices/kokoro/kokoro-v1.0.onnx
           grep -q 'engine = "auto"' ~/.config/nexus/config.toml

@@ -5,21 +5,26 @@ language model, speech recognition and voices run on your own computer, it remem
 you, and it can work on your Mac when you ask. This repo brings it to **macOS** as a native
 menu-bar app.
 
-- **Menu-bar app** (SwiftUI): chat with streaming replies and live tool steps, an **Agents** tab
-  (give a goal; watch the plan and every action, pause or stop it, see scheduled goals), and a
-  **Memory** tab (drop PDFs, Word and Excel files, text, CSV or images, type notes; search,
-  rename, tag, switch off, delete).
-- **Allow / Deny** cards for anything risky, with a coloured diff when NEXUS edits a file.
-  Deleting files, sending messages, spending money, installing software, entering passwords and
-  changing system settings always ask first.
-- **First-run permissions screen**: Microphone, Accessibility, Screen Recording and Automation,
-  each with what it's for. macOS asks you for each one; nothing is granted behind your back.
+- **A standard Mac app**: a sidebar window with **Chat**, **Agents**, **Activity**, **Memory**,
+  **Skills**, **Phone**, **Permissions** and **Settings**, in the system font and your accent
+  colour, in Light or Dark mode. Chat streams replies and shows each step; Agents work through
+  multi-step goals you can pause or stop; Memory holds your files, notes and what NEXUS remembers
+  about you; Skills lists everything you can ask, with a **Try** button; Phone pairs your iPhone
+  with a QR code.
+- **Menu-bar panel**: status, a quick question box, approvals, and switches for the microphone,
+  Away mode and cute mode.
+- **Approvals** for anything risky, as a sheet in the window or in the menu-bar panel. Deleting
+  files, sending messages, spending money, installing software, entering passwords and changing
+  system settings always ask first.
+- **Permissions section**: Microphone, Accessibility, Screen Recording and Automation, each with
+  what it's for. macOS asks you for each one; nothing is granted behind your back.
 - **macOS desktop backend**: list, focus, move, resize, minimise and close windows, type and press
   shortcuts (System Events), take screenshots to answer “what's on my screen?” (screencapture),
   open apps from /Applications, change the volume, lock the screen.
-- **Keyboard**: ⌥Space opens NEXUS, ⌃⌥Space talks without the wake word. Or say “Nexus”.
-- Speech recognition with whisper.cpp (Metal on Apple silicon), local models with Ollama, natural
-  local voices (Kokoro) or ElevenLabs if you have a key.
+- **Keyboard**: ⌥Space opens NEXUS, ⌃⌥Space talks without the wake word, ⌘1–⌘8 switch sections.
+  Or say “Nexus”.
+- Speech recognition with Phonon 2.5 (offline; on the Apple GPU on Apple silicon), local models
+  with Ollama, natural local voices (Kokoro) or ElevenLabs if you have a key.
 
 It's the same NEXUS as the Linux editions: one core, so new features arrive here too.
 
@@ -27,10 +32,8 @@ It's the same NEXUS as the Linux editions: one core, so new features arrive here
 
 - macOS 14 (Sonoma) or later. Apple silicon recommended (M1 or newer, 16 GB of memory is
   comfortable); Intel Macs work but local models run on the CPU.
-- [Homebrew](https://brew.sh).
-- Xcode or its Command Line Tools (`xcode-select --install`) to build the app yourself, or the
-  `.dmg` from [Releases](https://github.com/Daniyal421/NEXUS-MACOS/releases).
-- About 12 GB of disk for the models.
+- Nothing else: no Homebrew, no Xcode, no Terminal.
+- About 14 GB of free disk space for the models.
 
 ## Install
 
@@ -38,29 +41,39 @@ It's the same NEXUS as the Linux editions: one core, so new features arrive here
 2. Open it and drag **NEXUS** into **Applications**.
 3. Open NEXUS. The app is signed ad hoc rather than with an Apple Developer ID, so the first
    time macOS asks: right-click → **Open** (or System Settings → Privacy & Security → Open Anyway).
-4. The **Setup** window asks a few things (cute mode, Phonon, an optional ElevenLabs key and voice
-   IDs, your city), then press **Install** and watch it work. It takes a while: about 10 GB of models.
-5. **Start NEXUS**, allow the four permissions on the welcome screen, done. It lives in the menu bar.
+4. Press **Install**. That's it: the defaults suit most people, and **Customise** has the options
+   (cute mode, speech recognition, extra models, an ElevenLabs key, your city). It takes a while
+   the first time, about 10 GB to download, and needs no password.
+5. **Start Using NEXUS**, allow the permissions it asks for, done. It lives in the menu bar.
 
-Setup needs [Homebrew](https://brew.sh). If it isn't installed, the Setup window shows the one
-command to paste into Terminal (it asks for your Mac password), then carries on.
+What Setup installs, all without sudo:
 
-What Setup installs: Homebrew packages (git, python 3.12, uv, cmake, ollama, mpv, poppler,
-portaudio, ffmpeg, qrencode); NEXUS in `~/Library/NEXUS/core` with its own Python environment;
-whisper.cpp with Metal, speech models and Kokoro voices; local language models through Ollama;
-optionally Phonon 2.5; settings in `~/.config/nexus/config.toml` (an ElevenLabs key goes in
-`~/.config/nexus/secrets/elevenlabs.key`, mode 600, never in the config). Its log is in
-`~/Library/Logs/NEXUS/setup.log`. Running it again updates NEXUS and keeps your settings.
+| Where | What |
+|---|---|
+| `~/Library/NEXUS/bin` | [uv](https://github.com/astral-sh/uv), which provides Python 3.12 and NEXUS's packages |
+| `~/Library/NEXUS/core` | NEXUS itself, with its own Python environment |
+| `~/Library/NEXUS/ollama` | the [Ollama](https://ollama.com) model server (skipped if you already have Ollama) |
+| `~/.ollama` | the language models |
+| `~/.local/share/nexus` | Kokoro voices and Phonon speech recognition |
+| `~/.config/nexus` | settings; an ElevenLabs key goes in `secrets/elevenlabs.key` (mode 600), never in the config |
+| `~/.local/bin/nexus` | the `nexus` command, for the terminal |
+
+uv and Ollama are checked against their published SHA-256 checksums before anything is unpacked.
+NEXUS.app runs the model server itself while it's open, so nothing is added to your login items.
+The log is in `~/Library/Logs/NEXUS/setup.log`. **Settings → Update NEXUS** runs it again: it
+fetches the latest NEXUS and keeps your settings.
 
 ### From the terminal instead
 
 ```bash
 git clone https://github.com/Daniyal421/NEXUS-MACOS
 cd NEXUS-MACOS
-scripts/install.sh            # asks first; --yes takes the defaults; --dry-run changes nothing
+scripts/install.sh            # asks once; --yes doesn't ask; --dry-run changes nothing; --help
 ```
 
-This does the same, and also builds NEXUS.app from source and copies it to `/Applications`.
+This does the same, and if Swift is installed it also builds NEXUS.app and copies it to
+`/Applications`. The options are environment variables (`WANT_MODELS=n`, `WANT_PHONON=n`, …; see
+`--help`).
 
 ### Just the app
 
@@ -69,8 +82,9 @@ scripts/build-app.sh            # dist/NEXUS.app and dist/NEXUS-<version>.dmg (A
 ARCHS=arm64 scripts/build-app.sh
 ```
 
-The app starts NEXUS (`~/Library/NEXUS/core/.venv/bin/nexus --no-shell`) when it isn't running and
-stops it when you quit. Set `NEXUS_BIN` to use another install.
+Building needs Xcode or the Command Line Tools. The app starts NEXUS
+(`~/Library/NEXUS/core/.venv/bin/nexus --no-shell`) and `ollama serve` when they aren't running,
+and stops whichever it started when you quit. Set `NEXUS_BIN` to use another install.
 
 ## Using it
 
@@ -78,24 +92,28 @@ stops it when you quit. Set `NEXUS_BIN` to use another install.
 |---|---|
 | ⌥Space | open / close NEXUS |
 | ⌃⌥Space | talk now (no wake word) |
-| “Nexus, …” | wake word, when voice is on |
-| Chat | type and press Return; the mic button talks; ■ stops |
-| Agents | give a goal and press Start; Pause / Resume / Stop; earlier runs; scheduled goals (✕ removes) |
-| Memory | drop files or click to choose; “Type or paste a note”; the switch keeps an item out of answers; ⋯ → view, rename / tag, delete |
-| Menu bar icon | open, talk, switch mode, voice on/off, **Away mode**, permissions, settings, quit |
-| Away mode | the display sleeps, the mic stops, the model unloads between requests, the Mac is kept awake while plugged in; NEXUS and agents keep working for your phone |
-| iPhone | the NEXUS phone app: install Tailscale on the Mac and the iPhone, then `nexus --setup-phone` and `nexus --pair` ([guide](https://github.com/Daniyal421/NEXUS/blob/master/docs/PHONE.md)) |
+| “Nexus, …” | wake word, when the microphone is on |
+| ⌘N | new conversation |
+| ⌘1 … ⌘8 | Chat, Agents, Activity, Memory, Skills, Phone, Permissions, Settings |
+| Chat | type and press Return; the round button talks, sends or stops; the toolbar has the microphone, personality and new conversation |
+| Agents | give a goal and press Start Agent; Pause / Resume / Stop; the action log; scheduled goals; earlier runs |
+| Activity | what NEXUS is doing right now, timers, recent requests and how each component is doing |
+| Memory | drop files anywhere in the window, or + and New Note in the toolbar; right-click an item to view, rename, tag or delete it; the switch keeps it out of answers; **Remembered** shows and lets you pin or forget what NEXUS knows about you |
+| Skills | everything you can ask; hover and press **Try** to put it in the chat box |
+| Phone | turn on the phone app (needs [Tailscale](https://tailscale.com/download/mac)), pair with the QR code, choose which phones can approve actions, Away mode |
+| Away mode | the screen is dimmed and locked, the mic stops, the model unloads between requests; NEXUS and agents keep working for your phone |
+| Menu bar | status, a quick question, approvals, microphone / Away / cute mode / talk, open, settings, quit |
 
-Settings (⌘, from the menu): voice, mode, **Open NEXUS when I log in** (off until you turn it
-on), restart NEXUS, open the config file, show the log (`~/Library/Logs/NEXUS/daemon.log`),
-review permissions.
+Settings (⌘,): microphone, personality, the language model, **Open NEXUS when I log in** (off
+until you turn it on), restart or update NEXUS, open the settings file, show the logs.
 
 ## How it works and what stays private
 
 - The app is a view and a remote control. It talks to the NEXUS service over its private Unix
   socket (`/tmp/nexus-<uid>/shell.sock`, in a folder only your user can open; never a network
   port). Every rule, including what needs your approval, is enforced by the service.
-- NEXUS runs as a child of the app, so the permissions you give NEXUS.app cover it.
+- NEXUS and the model server run as children of the app, so the permissions you give NEXUS.app
+  cover them. The model server listens on 127.0.0.1 only.
 - Your files in Memory are copied to `~/.local/share/nexus/library/` and indexed on this Mac.
   If you set up an optional cloud model, NEXUS tells you each time something is sent and which
   Memory items were included.
@@ -104,7 +122,8 @@ review permissions.
 ## What doesn't work on macOS (yet)
 
 - **Spaces**: macOS doesn't let scripts switch Spaces or move windows between them.
-- **Clicking at a position** needs [cliclick](https://github.com/BlueM/cliclick) (`brew install cliclick`).
+- **Clicking at a position** needs [cliclick](https://github.com/BlueM/cliclick).
+- **Music** plays through the Zen browser or [mpv](https://mpv.io) when either is installed.
 - **Do Not Disturb**: Focus has no public API; make Shortcuts named “NEXUS Focus On” and
   “NEXUS Focus Off” and NEXUS runs them.
 - Linux-only features stay Linux-only: the call microphone (PipeWire), instant replay clips
@@ -119,9 +138,10 @@ what still needs a real Mac.
 Quit NEXUS, then:
 
 ```bash
-brew services stop ollama        # if you let it start at login
 rm -rf /Applications/NEXUS.app ~/Library/NEXUS ~/Library/Logs/NEXUS
 rm -rf ~/.config/nexus ~/.local/share/nexus   # your settings, memories and voices
+rm -rf ~/.ollama ~/.local/share/uv            # the language models and uv's Python (if nothing else uses them)
+rm -f ~/.local/bin/nexus
 ```
 
 ## Licence

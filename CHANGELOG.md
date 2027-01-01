@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.4.0: a proper Mac app, and setup without Homebrew
+
+- **Native look**: the window is now a standard Mac app with a sidebar: Chat, Agents, Activity,
+  Memory, Skills, Phone, Permissions and Settings, in the system font and your accent colour, in
+  Light or Dark mode. The pink gradient, the cartoon orb and the three capsule tabs are gone.
+- **New sections**: **Activity** (what NEXUS is doing, timers, recent requests, component health),
+  **Skills** (everything you can ask, searchable, with Try), **Phone** (turn on the phone app, pair
+  an iPhone by QR code, choose which phones may approve, Away mode) and **Permissions**.
+- **Menu-bar panel** instead of a plain menu: status, a quick question box, approvals, and
+  microphone / Away / cute mode / talk switches.
+- **Approvals** appear as a sheet (or in the menu-bar panel), red for the riskiest actions.
+- **Settings**: pick the language model, update NEXUS, open the settings file, show the logs.
+  ⌘N starts a new conversation; ⌘1–⌘8 switch sections.
+- **Setup without Homebrew or Xcode**: one Install button (options under Customise). It fetches uv
+  and Ollama into `~/Library/NEXUS`, checked against their published checksums; uv provides
+  Python; NEXUS downloads as a tarball; Phonon replaces compiling whisper.cpp. No password, nothing
+  in your login items: the app runs the model server itself while it's open.
+- PDFs in Memory are read without poppler (NEXUS core now falls back to pypdf).
+- CI does a real install on a Mac with nothing but the system on PATH, then checks NEXUS starts.
+
 ## 0.3.1: microphone switch, songs
 
 - **Songs play on a Mac**: "play Starboy by The Weeknd" no longer needs the Zen browser. The fix is in
