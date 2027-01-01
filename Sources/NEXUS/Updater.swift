@@ -22,10 +22,27 @@ final class Updater {
         var sha256: URL
     }
 
-    private(set) var state: State = .idle
+    private(set) var state: State = .idle {
+        didSet { if state != oldValue { Self.log("state: \(state)") } }
+    }
     private(set) var release: Release?
 
     static let repo = "Daniyal421/NEXUS-MACOS"
+
+    /// ~/Library/Logs/NEXUS/updater.log: every step, so a failed update can be explained.
+    static var logURL: URL { DaemonController.logDir.appendingPathComponent("updater.log") }
+
+    nonisolated static func log(_ line: String) {
+        let stamp = ISO8601DateFormatter().string(from: Date())
+        let data = Data("\(stamp) \(line)\n".utf8)
+        let url = DaemonController.logDirPath + "/updater.log"
+        if let h = FileHandle(forWritingAtPath: url) {
+            h.seekToEndOfFile(); h.write(data); try? h.close()
+        } else {
+            FileManager.default.createFile(atPath: url, contents: data)
+        }
+        FileHandle.standardError.write(data)
+    }
     static var currentVersion: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0" }
 
     var autoCheck: Bool {
@@ -56,6 +73,7 @@ final class Updater {
             req.setValue("NEXUS-macOS-updater", forHTTPHeaderField: "User-Agent")
             req.timeoutInterval = 20
             let (data, resp) = try await URLSession.shared.data(for: req)
+            Self.log("latest release: HTTP \((resp as? HTTPURLResponse)?.statusCode ?? 0), current \(Self.currentVersion)")
             guard (resp as? HTTPURLResponse)?.statusCode == 200,
                   let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let tag = json["tag_name"] as? String,
@@ -76,6 +94,7 @@ final class Updater {
                 throw UpdateError("Version \(version) is out, but its download isn't ready yet. Try again in a few minutes.")
             }
             release = Release(version: version, dmg: dmg, sha256: sha)
+            Self.log("update \(version): \(dmg.absoluteString)")
             state = .available(version)
         } catch {
             state = .failed((error as? UpdateError)?.message ?? "Couldn't check for updates: \(error.localizedDescription)")
@@ -102,6 +121,7 @@ final class Updater {
             let dmg = dir.appendingPathComponent("NEXUS.dmg")
             try FileManager.default.moveItem(at: tmpDmg, to: dmg)
             let digest = SHA256.hash(data: try Data(contentsOf: dmg, options: .mappedIfSafe)).map { String(format: "%02x", $0) }.joined()
+            Self.log("downloaded \(dmg.path); sha256 \(digest), expected \(expected)")
             guard expected.count == 64, digest == expected.lowercased() else {
                 throw UpdateError("The download didn't match its published checksum, so nothing was changed.")
             }
@@ -124,6 +144,7 @@ final class Updater {
                 throw UpdateError("The downloaded app isn't the expected NEXUS \(release.version), so nothing was changed.")
             }
             try await Self.run("/usr/bin/codesign", ["--verify", "--strict", staged.path])
+            Self.log("staged \(staged.path) checks out; swapping into \(appURL.path) after quitting")
 
             let helper = dir.appendingPathComponent("swap.sh")
             try Self.swapScript.write(to: helper, atomically: true, encoding: .utf8)
@@ -149,13 +170,17 @@ final class Updater {
     for _ in $(seq 100); do kill -0 "$pid" 2>/dev/null || break; sleep 0.2; done
     kill -9 "$pid" 2>/dev/null
     sleep 0.5
+    log() { echo "$(date -u +%FT%TZ) swap: $*" >> "$HOME/Library/Logs/NEXUS/updater.log"; }
+    log "NEXUS quit; replacing $dst"
     rm -rf "$dst.old"
     if mv "$dst" "$dst.old" && /usr/bin/ditto "$src" "$dst"; then
         rm -rf "$dst.old"
+        log "replaced"
     else
         rm -rf "$dst"; mv "$dst.old" "$dst"
+        log "failed; put the old app back"
     fi
-    /usr/bin/open "$dst"
+    /usr/bin/open "$dst" && log "reopened"
     rm -rf "$dir"
     """
 

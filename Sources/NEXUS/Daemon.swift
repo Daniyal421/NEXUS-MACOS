@@ -39,11 +39,12 @@ final class DaemonController {
     static let path = ["\(home)/Library/NEXUS/bin", "\(home)/Library/NEXUS/ollama", "\(home)/.local/bin",
                        "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"].joined(separator: ":")
 
-    static var logDir: URL {
-        let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/NEXUS", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    nonisolated static var logDirPath: String {
+        let dir = NSHomeDirectory() + "/Library/Logs/NEXUS"
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         return dir
     }
+    nonisolated static var logDir: URL { URL(fileURLWithPath: logDirPath, isDirectory: true) }
     static var logURL: URL { logDir.appendingPathComponent("daemon.log") }
 
     static var installedExecutable: String? {

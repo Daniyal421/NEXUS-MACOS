@@ -71,6 +71,7 @@ jobs:
             sleep 2
           done
           echo "installed: $v, latest release: $latest"
+          cat ~/Library/Logs/NEXUS/updater.log || true
           test "$v" = "$latest"
           codesign --verify --strict "$app"
           sleep 6
