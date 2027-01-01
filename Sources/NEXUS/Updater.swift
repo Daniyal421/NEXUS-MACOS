@@ -8,7 +8,7 @@ import Observation
 /// inside (signature, bundle ID, version), quit, swap the app, reopen it. After an app update the
 /// new version also updates NEXUS itself (the Setup window's update mode).
 ///
-/// The only network request is a GET for the latest release on github.com: no data about you.
+/// Checking asks github.com which release is the latest (the release page's redirect): no data about you.
 @MainActor
 @Observable
 final class Updater {
@@ -68,33 +68,27 @@ final class Updater {
         state = .checking
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "lastUpdateCheck")
         do {
-            var req = URLRequest(url: URL(string: "https://api.github.com/repos/\(Self.repo)/releases/latest")!)
-            req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-            req.setValue("NEXUS-macOS-updater", forHTTPHeaderField: "User-Agent")
+            // github.com/…/releases/latest redirects to …/releases/tag/vX.Y.Z. This is the ordinary
+            // website, not the API, so it isn't subject to the API's limit on anonymous requests.
+            var req = URLRequest(url: URL(string: "https://github.com/\(Self.repo)/releases/latest")!)
+            req.httpMethod = "HEAD"
             req.timeoutInterval = 20
-            let (data, resp) = try await URLSession.shared.data(for: req)
-            Self.log("latest release: HTTP \((resp as? HTTPURLResponse)?.statusCode ?? 0), current \(Self.currentVersion)")
-            guard (resp as? HTTPURLResponse)?.statusCode == 200,
-                  let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let tag = json["tag_name"] as? String,
-                  let assets = json["assets"] as? [[String: Any]] else {
-                throw UpdateError("GitHub didn't answer as expected.")
+            let (_, resp) = try await URLSession.shared.data(for: req)
+            let http = resp as? HTTPURLResponse
+            Self.log("latest release: HTTP \(http?.statusCode ?? 0) \(http?.url?.absoluteString ?? ""), current \(Self.currentVersion)")
+            guard http?.statusCode == 200, let final = http?.url, final.path.contains("/releases/tag/") else {
+                throw UpdateError("Couldn't reach GitHub to check for updates.")
             }
+            let tag = final.lastPathComponent
             let version = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
-            func asset(_ suffix: String) -> URL? {
-                assets.first { ($0["name"] as? String)?.hasSuffix(suffix) == true }
-                    .flatMap { $0["browser_download_url"] as? String }.flatMap(URL.init(string:))
-            }
             guard Self.isNewer(version, than: Self.currentVersion) else {
                 release = nil
                 state = .upToDate
                 return
             }
-            guard let dmg = asset(".dmg"), let sha = asset(".dmg.sha256") else {
-                throw UpdateError("Version \(version) is out, but its download isn't ready yet. Try again in a few minutes.")
-            }
-            release = Release(version: version, dmg: dmg, sha256: sha)
-            Self.log("update \(version): \(dmg.absoluteString)")
+            let base = "https://github.com/\(Self.repo)/releases/download/\(tag)/NEXUS-\(version).dmg"
+            release = Release(version: version, dmg: URL(string: base)!, sha256: URL(string: base + ".sha256")!)
+            Self.log("update \(version): \(base)")
             state = .available(version)
         } catch {
             state = .failed((error as? UpdateError)?.message ?? "Couldn't check for updates: \(error.localizedDescription)")
@@ -115,9 +109,15 @@ final class Updater {
             let dir = FileManager.default.temporaryDirectory.appendingPathComponent("nexus-update-\(UUID().uuidString)", isDirectory: true)
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
 
-            let (shaData, _) = try await URLSession.shared.data(from: release.sha256)
+            let (shaData, shaResp) = try await URLSession.shared.data(from: release.sha256)
+            guard (shaResp as? HTTPURLResponse)?.statusCode == 200 else {
+                throw UpdateError("Version \(release.version) is out, but its download isn't ready yet. Try again in a few minutes.")
+            }
             let expected = String(decoding: shaData, as: UTF8.self).split(whereSeparator: { $0 == " " || $0 == "\n" }).first.map(String.init) ?? ""
-            let (tmpDmg, _) = try await URLSession.shared.download(from: release.dmg)
+            let (tmpDmg, dmgResp) = try await URLSession.shared.download(from: release.dmg)
+            guard (dmgResp as? HTTPURLResponse)?.statusCode == 200 else {
+                throw UpdateError("Couldn't download version \(release.version).")
+            }
             let dmg = dir.appendingPathComponent("NEXUS.dmg")
             try FileManager.default.moveItem(at: tmpDmg, to: dmg)
             let digest = SHA256.hash(data: try Data(contentsOf: dmg, options: .mappedIfSafe)).map { String(format: "%02x", $0) }.joined()
