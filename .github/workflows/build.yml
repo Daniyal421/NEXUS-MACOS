@@ -63,6 +63,18 @@ jobs:
             screencapture -x "shots/$s.png" || true
             kill "$pid"; sleep 2
           done
+          # the same sections with sample data from a stand-in daemon
+          python3 scripts/ci/mock-daemon.py &
+          mock=$!
+          sleep 1
+          for s in chat agents activity memory phone; do
+            NEXUS_OPEN_SECTION=$s dist/NEXUS.app/Contents/MacOS/NEXUS &
+            pid=$!
+            sleep 7
+            screencapture -x "shots/live-$s.png" || true
+            kill "$pid"; sleep 2
+          done
+          kill "$mock"
           ls -la shots
       - uses: actions/upload-artifact@v4
         with:

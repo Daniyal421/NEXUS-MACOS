@@ -64,12 +64,18 @@ struct SettingsView: View {
                 }
                 if !store.version.isEmpty { LabeledContent("Version", value: store.version) }
                 HStack {
-                    Button("Restart NEXUS") { daemon.restart() }
-                    Button("Update NEXUS…") {
-                        setup.prepareUpdate()
-                        WindowOpener.show("setup")
+                    if daemon.status == "missing" {
+                        Button("Set Up NEXUS…") { WindowOpener.show("setup") }
+                    } else {
+                        Button(store.connected ? "Restart NEXUS" : "Start NEXUS") {
+                            if store.connected { daemon.restart() } else { daemon.start() }
+                        }
+                        Button("Update NEXUS…") {
+                            setup.prepareUpdate()
+                            WindowOpener.show("setup")
+                        }
+                        .disabled(setup.phase == .running)
                     }
-                    .disabled(setup.phase == .running)
                     Spacer()
                     Button("Open Settings File") {
                         let path = store.configFile.isEmpty ? "~/.config/nexus/config.toml" : store.configFile
