@@ -14,10 +14,17 @@ struct NexusApp: App {
                 .environment(delegate.permissions)
                 .environment(delegate.setup)
                 .environment(delegate.app)
+                .environment(delegate.updater)
                 .background(OpenWindowBridge())
         }
         .defaultSize(width: 980, height: 680)
         .commands {
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…") {
+                    delegate.app.show(.settings)
+                    Task { await delegate.updater.check() }
+                }
+            }
             CommandGroup(replacing: .appSettings) {
                 Button("Settings…") { delegate.app.show(.settings) }
                     .keyboardShortcut(",")
@@ -45,6 +52,7 @@ struct NexusApp: App {
                 .environment(delegate.setup)
                 .environment(delegate.daemon)
                 .environment(delegate.app)
+                .environment(delegate.updater)
                 .background(OpenWindowBridge())
         }
         .windowResizability(.contentSize)
@@ -55,6 +63,7 @@ struct NexusApp: App {
                 .environment(delegate.store)
                 .environment(delegate.daemon)
                 .environment(delegate.app)
+                .environment(delegate.updater)
                 .background(OpenWindowBridge())
         } label: {
             Image(systemName: menuBarSymbol)
@@ -125,6 +134,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let permissions = Permissions()
     let setup = SetupController()
     let app = AppModel()
+    let updater = Updater()
     private var hotkeys: HotKeys?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -141,7 +151,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [self] in
             // for screenshots in CI: NEXUS_OPEN_SECTION=skills opens that section straight away
-            if let name = ProcessInfo.processInfo.environment["NEXUS_OPEN_SECTION"], let section = SidebarSection(rawValue: name) {
+            let env = ProcessInfo.processInfo.environment
+            if env["NEXUS_SELF_UPDATE_TEST"] == "1" {
+                // CI: update this copy from the latest release with no clicks
+                Task { await updater.check(); await updater.install() }
+                return
+            }
+            if UserDefaults.standard.bool(forKey: "updateCoreAfterAppUpdate") {
+                UserDefaults.standard.set(false, forKey: "updateCoreAfterAppUpdate")
+                if daemon.status != "missing" {
+                    // the app was just updated: bring NEXUS itself up to date too (keeps settings)
+                    setup.prepareUpdate()
+                    setup.start()
+                    WindowOpener.show("setup")
+                    return
+                }
+            }
+            updater.checkIfDue()
+            if let name = env["NEXUS_OPEN_SECTION"], let section = SidebarSection(rawValue: name) {
                 app.show(section)
             } else if daemon.status == "missing" {
                 WindowOpener.show("setup")   // first launch from the disk image

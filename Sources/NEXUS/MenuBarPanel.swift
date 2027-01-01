@@ -7,6 +7,7 @@ struct MenuBarPanel: View {
     @Environment(NexusStore.self) private var store
     @Environment(DaemonController.self) private var daemon
     @Environment(AppModel.self) private var app
+    @Environment(Updater.self) private var updater
     @State private var draft = ""
 
     private var lastReply: String? {
@@ -17,6 +18,19 @@ struct MenuBarPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
+
+            if case .available(let version) = updater.state {
+                HStack {
+                    Label("NEXUS \(version) is available", systemImage: "arrow.down.circle.fill")
+                        .font(.callout)
+                    Spacer()
+                    Button("Update") { Task { await updater.install() } }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                }
+                .padding(10)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.accentColor.opacity(0.1)))
+            }
 
             if store.connected {
                 if let a = store.approval {

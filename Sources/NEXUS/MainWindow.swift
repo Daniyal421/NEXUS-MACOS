@@ -53,6 +53,7 @@ struct MainWindow: View {
     @Environment(DaemonController.self) private var daemon
     @Environment(Permissions.self) private var permissions
     @Environment(AppModel.self) private var app
+    @Environment(Updater.self) private var updater
 
     var body: some View {
         NavigationSplitView {
@@ -116,6 +117,7 @@ struct MainWindow: View {
         switch s {
         case .agents: return store.agents.filter(\.isActive).count
         case .permissions: return permissions.items.filter { $0.state != .granted }.count
+        case .settings: return updater.updateAvailable ? 1 : 0
         default: return 0
         }
     }

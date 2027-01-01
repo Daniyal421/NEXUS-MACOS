@@ -7,6 +7,7 @@ struct SettingsView: View {
     @Environment(NexusStore.self) private var store
     @Environment(DaemonController.self) private var daemon
     @Environment(SetupController.self) private var setup
+    @Environment(Updater.self) private var updater
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError = ""
 
@@ -47,6 +48,45 @@ struct SettingsView: View {
                 }
                 LabeledContent("Open or close NEXUS", value: "⌥Space")
                 LabeledContent("Talk without the wake word", value: "⌃⌥Space")
+            }
+
+            Section {
+                LabeledContent("This app", value: "Version \(Updater.currentVersion)")
+                HStack {
+                    switch updater.state {
+                    case .checking:
+                        ProgressView().controlSize(.small)
+                        Text("Checking…").foregroundStyle(.secondary)
+                    case .upToDate:
+                        Label("Up to date", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    case .available(let v):
+                        Label("Version \(v) is available", systemImage: "arrow.down.circle.fill").foregroundStyle(.tint)
+                    case .downloading:
+                        ProgressView().controlSize(.small)
+                        Text("Downloading…").foregroundStyle(.secondary)
+                    case .installing:
+                        ProgressView().controlSize(.small)
+                        Text("Installing: NEXUS will reopen by itself").foregroundStyle(.secondary)
+                    case .failed(let why):
+                        Label(why, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    case .idle:
+                        EmptyView()
+                    }
+                    Spacer()
+                    if case .available(let v) = updater.state {
+                        Button("Update to \(v)") { Task { await updater.install() } }
+                            .buttonStyle(.borderedProminent)
+                    } else if updater.state != .downloading && updater.state != .installing {
+                        Button("Check for Updates") { Task { await updater.check() } }
+                            .disabled(updater.state == .checking)
+                    }
+                }
+                Toggle("Check for updates automatically", isOn: Binding(get: { updater.autoCheck }, set: { updater.autoCheck = $0 }))
+            } header: {
+                Text("Updates")
+            } footer: {
+                Text("Updating downloads the new version, checks it, quits, swaps the app and reopens it, then brings NEXUS itself up to date. Your settings, memories and models are kept. Checking asks github.com for the latest version once a day; nothing about you is sent.")
             }
 
             Section {

@@ -1,0 +1,194 @@
+import AppKit
+import CryptoKit
+import Foundation
+import Observation
+
+/// Updates NEXUS.app in place from the GitHub release, so you never replace the app by hand while
+/// it's running: download the disk image, check it against the release's SHA-256, check the app
+/// inside (signature, bundle ID, version), quit, swap the app, reopen it. After an app update the
+/// new version also updates NEXUS itself (the Setup window's update mode).
+///
+/// The only network request is a GET for the latest release on github.com: no data about you.
+@MainActor
+@Observable
+final class Updater {
+    enum State: Equatable {
+        case idle, checking, upToDate, available(String), downloading, installing, failed(String)
+    }
+
+    struct Release: Equatable {
+        var version: String
+        var dmg: URL
+        var sha256: URL
+    }
+
+    private(set) var state: State = .idle
+    private(set) var release: Release?
+
+    static let repo = "Daniyal421/NEXUS-MACOS"
+    static var currentVersion: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0" }
+
+    var autoCheck: Bool {
+        get { UserDefaults.standard.object(forKey: "autoCheckUpdates") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "autoCheckUpdates") }
+    }
+
+    var updateAvailable: Bool {
+        if case .available = state { return true }
+        return false
+    }
+
+    /// Once a day at most, if automatic checks are on.
+    func checkIfDue() {
+        guard autoCheck else { return }
+        let last = UserDefaults.standard.double(forKey: "lastUpdateCheck")
+        guard Date().timeIntervalSince1970 - last > 86_400 else { return }
+        Task { await check() }
+    }
+
+    func check() async {
+        if state == .downloading || state == .installing { return }
+        state = .checking
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "lastUpdateCheck")
+        do {
+            var req = URLRequest(url: URL(string: "https://api.github.com/repos/\(Self.repo)/releases/latest")!)
+            req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+            req.setValue("NEXUS-macOS-updater", forHTTPHeaderField: "User-Agent")
+            req.timeoutInterval = 20
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            guard (resp as? HTTPURLResponse)?.statusCode == 200,
+                  let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let tag = json["tag_name"] as? String,
+                  let assets = json["assets"] as? [[String: Any]] else {
+                throw UpdateError("GitHub didn't answer as expected.")
+            }
+            let version = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
+            func asset(_ suffix: String) -> URL? {
+                assets.first { ($0["name"] as? String)?.hasSuffix(suffix) == true }
+                    .flatMap { $0["browser_download_url"] as? String }.flatMap(URL.init(string:))
+            }
+            guard Self.isNewer(version, than: Self.currentVersion) else {
+                release = nil
+                state = .upToDate
+                return
+            }
+            guard let dmg = asset(".dmg"), let sha = asset(".dmg.sha256") else {
+                throw UpdateError("Version \(version) is out, but its download isn't ready yet. Try again in a few minutes.")
+            }
+            release = Release(version: version, dmg: dmg, sha256: sha)
+            state = .available(version)
+        } catch {
+            state = .failed((error as? UpdateError)?.message ?? "Couldn't check for updates: \(error.localizedDescription)")
+        }
+    }
+
+    /// Downloads, checks and installs the update, then quits; a small helper swaps the app and reopens it.
+    func install() async {
+        guard let release else { return }
+        let appURL = Bundle.main.bundleURL
+        let parent = appURL.deletingLastPathComponent()
+        guard FileManager.default.isWritableFile(atPath: parent.path) else {
+            state = .failed("NEXUS can't replace itself in \(parent.path). Move NEXUS.app to Applications and try again.")
+            return
+        }
+        state = .downloading
+        do {
+            let dir = FileManager.default.temporaryDirectory.appendingPathComponent("nexus-update-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+
+            let (shaData, _) = try await URLSession.shared.data(from: release.sha256)
+            let expected = String(decoding: shaData, as: UTF8.self).split(whereSeparator: { $0 == " " || $0 == "\n" }).first.map(String.init) ?? ""
+            let (tmpDmg, _) = try await URLSession.shared.download(from: release.dmg)
+            let dmg = dir.appendingPathComponent("NEXUS.dmg")
+            try FileManager.default.moveItem(at: tmpDmg, to: dmg)
+            let digest = SHA256.hash(data: try Data(contentsOf: dmg, options: .mappedIfSafe)).map { String(format: "%02x", $0) }.joined()
+            guard expected.count == 64, digest == expected.lowercased() else {
+                throw UpdateError("The download didn't match its published checksum, so nothing was changed.")
+            }
+
+            state = .installing
+            let mount = dir.appendingPathComponent("mnt")
+            try await Self.run("/usr/bin/hdiutil", ["attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", mount.path, dmg.path])
+            let staged = dir.appendingPathComponent("NEXUS.app")
+            do {
+                try await Self.run("/usr/bin/ditto", [mount.appendingPathComponent("NEXUS.app").path, staged.path])
+            } catch {
+                _ = try? await Self.run("/usr/bin/hdiutil", ["detach", "-force", mount.path])
+                throw error
+            }
+            _ = try? await Self.run("/usr/bin/hdiutil", ["detach", "-force", mount.path])
+
+            let info = NSDictionary(contentsOf: staged.appendingPathComponent("Contents/Info.plist"))
+            guard info?["CFBundleIdentifier"] as? String == Bundle.main.bundleIdentifier,
+                  info?["CFBundleShortVersionString"] as? String == release.version else {
+                throw UpdateError("The downloaded app isn't the expected NEXUS \(release.version), so nothing was changed.")
+            }
+            try await Self.run("/usr/bin/codesign", ["--verify", "--strict", staged.path])
+
+            let helper = dir.appendingPathComponent("swap.sh")
+            try Self.swapScript.write(to: helper, atomically: true, encoding: .utf8)
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/bin/bash")
+            p.arguments = [helper.path, String(getpid()), staged.path, appURL.path, dir.path]
+            p.standardOutput = FileHandle.nullDevice
+            p.standardError = FileHandle.nullDevice
+            try p.run()   // keeps running after NEXUS quits
+
+            UserDefaults.standard.set(true, forKey: "updateCoreAfterAppUpdate")
+            NSApp.terminate(nil)
+        } catch {
+            state = .failed((error as? UpdateError)?.message ?? "The update didn't install: \(error.localizedDescription)")
+        }
+    }
+
+    /// Waits for NEXUS to quit (forcing it after 20 s), swaps the app (putting the old one back if
+    /// anything fails), reopens it and tidies up.
+    static let swapScript = """
+    #!/bin/bash
+    pid="$1" src="$2" dst="$3" dir="$4"
+    for _ in $(seq 100); do kill -0 "$pid" 2>/dev/null || break; sleep 0.2; done
+    kill -9 "$pid" 2>/dev/null
+    sleep 0.5
+    rm -rf "$dst.old"
+    if mv "$dst" "$dst.old" && /usr/bin/ditto "$src" "$dst"; then
+        rm -rf "$dst.old"
+    else
+        rm -rf "$dst"; mv "$dst.old" "$dst"
+    fi
+    /usr/bin/open "$dst"
+    rm -rf "$dir"
+    """
+
+    static func isNewer(_ a: String, than b: String) -> Bool {
+        let x = a.split(separator: ".").map { Int($0) ?? 0 }, y = b.split(separator: ".").map { Int($0) ?? 0 }
+        for i in 0..<max(x.count, y.count) {
+            let l = i < x.count ? x[i] : 0, r = i < y.count ? y[i] : 0
+            if l != r { return l > r }
+        }
+        return false
+    }
+
+    @discardableResult
+    private static func run(_ exe: String, _ args: [String]) async throws -> String {
+        try await Task.detached {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: exe)
+            p.arguments = args
+            let pipe = Pipe()
+            p.standardOutput = pipe
+            p.standardError = pipe
+            try p.run()
+            let out = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            p.waitUntilExit()
+            guard p.terminationStatus == 0 else {
+                throw UpdateError("\(URL(fileURLWithPath: exe).lastPathComponent) failed: \(out.suffix(200))")
+            }
+            return out
+        }.value
+    }
+}
+
+struct UpdateError: Error {
+    let message: String
+    init(_ message: String) { self.message = message }
+}

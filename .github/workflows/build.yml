@@ -53,6 +53,30 @@ jobs:
           sleep 8
           kill -0 "$pid"   # still running: no crash at launch
           kill "$pid"
+      - name: Self-update (an older copy updates itself from the latest release and reopens)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          app="$RUNNER_TEMP/Apps/NEXUS.app"
+          mkdir -p "$RUNNER_TEMP/Apps"
+          ditto dist/NEXUS.app "$app"
+          plutil -replace CFBundleShortVersionString -string 0.0.1 "$app/Contents/Info.plist"
+          codesign --force --deep --sign - --entitlements Resources/NEXUS.entitlements "$app"
+          latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName | sed 's/^v//')
+          NEXUS_SELF_UPDATE_TEST=1 "$app/Contents/MacOS/NEXUS" &
+          v=""
+          for i in $(seq 90); do
+            v=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist" 2>/dev/null || true)
+            [ "$v" = "$latest" ] && break
+            sleep 2
+          done
+          echo "installed: $v, latest release: $latest"
+          test "$v" = "$latest"
+          codesign --verify --strict "$app"
+          sleep 6
+          pgrep -fl "$app/Contents/MacOS/NEXUS"   # reopened by itself
+          pkill -f "$app/Contents/MacOS/NEXUS" || true
+          sleep 2
       - name: Screenshots (Setup window, then sections of the main window)
         run: |
           mkdir -p shots
@@ -194,4 +218,6 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" *.dmg --repo "$GITHUB_REPOSITORY" --title "NEXUS for macOS $GITHUB_REF_NAME" --generate-notes
+        run: |
+          for f in *.dmg; do sha256sum "$f" > "$f.sha256"; done   # the app's updater checks downloads against this
+          gh release create "$GITHUB_REF_NAME" *.dmg *.dmg.sha256 --repo "$GITHUB_REPOSITORY" --title "NEXUS for macOS $GITHUB_REF_NAME" --generate-notes

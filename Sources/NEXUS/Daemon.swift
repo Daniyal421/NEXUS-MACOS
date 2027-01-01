@@ -102,11 +102,19 @@ final class DaemonController {
         status = "stopped"
     }
 
-    /// On quit: NEXUS and the model server, whichever this app started.
+    /// On quit: NEXUS and the model server, whichever this app started. Each gets 3 seconds to
+    /// shut down cleanly, then is stopped for certain, so nothing is left running to get in the way
+    /// of the next start or an update.
     func stopAll() {
-        stop()
-        if let o = ollama, o.isRunning { o.terminate() }
+        let children = [process, ollama].compactMap { $0 }.filter(\.isRunning)
+        process = nil
         ollama = nil
+        children.forEach { $0.terminate() }
+        let deadline = Date().addingTimeInterval(3)
+        while children.contains(where: \.isRunning) && Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        for p in children where p.isRunning { kill(p.processIdentifier, SIGKILL) }
     }
 
     // MARK: the model server
