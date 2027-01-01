@@ -18,6 +18,7 @@ struct AgentsView: View {
                           prompt: Text("e.g. find three budget mechanical keyboards and save a comparison to my notes"),
                           axis: .vertical)
                     .lineLimit(2...5)
+                    .labelsHidden()
                 HStack {
                     Spacer()
                     Button("Start Agent") { start() }

@@ -24,7 +24,7 @@ struct MemoryView: View {
         Group {
             if kind == 0 { files } else { facts }
         }
-        .searchable(text: $query, prompt: kind == 0 ? "Search names, tags and contents" : "Search what \(store.name) remembers")
+        .searchable(text: $query, prompt: "Search memory")
         .onChange(of: query) { _, _ in search() }
         .onChange(of: kind) { _, k in query = ""; if k == 1 { store.loadFacts() } }
         .toolbar {
@@ -219,7 +219,7 @@ struct LibraryRow: View {
         if item.status == "indexing" { return "Indexing…" }
         if item.status == "error" { return item.error }
         let size = ByteCountFormatter.string(fromByteCount: Int64(item.size), countStyle: .file)
-        return "\(item.kind.uppercased()) · \(size) · \(item.chunks) passages" + (item.enabled ? "" : " · not used")
+        return "\(item.kind.uppercased()) · \(size) · \(item.chunks) passage\(item.chunks == 1 ? "" : "s")" + (item.enabled ? "" : " · not used")
     }
 }
 

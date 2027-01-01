@@ -48,8 +48,9 @@ struct PhoneView: View {
                                 .font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
+                            Text("Can approve actions").foregroundStyle(.secondary)
                             Toggle("Can approve actions", isOn: Binding(get: { d.canApprove }, set: { store.setPhoneApprovals(d.id, $0) }))
-                                .toggleStyle(.switch).controlSize(.small)
+                                .toggleStyle(.switch).controlSize(.small).labelsHidden()
                             Button("Forget…", role: .destructive) { forgetting = d }
                                 .buttonStyle(.borderless)
                         }
