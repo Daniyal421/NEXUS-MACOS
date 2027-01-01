@@ -104,7 +104,7 @@ and stops whichever it started when you quit. Set `NEXUS_BIN` to use another ins
 | Away mode | the screen is dimmed and locked, the mic stops, the model unloads between requests; NEXUS and agents keep working for your phone |
 | Menu bar | status, a quick question, approvals, microphone / Away / cute mode / talk, open, settings, quit |
 
-Settings (⌘,): microphone, personality, the language model, **Open NEXUS when I log in** (off
+Settings (⌘,): **Check for Updates** (also in the NEXUS menu; updates the app and NEXUS in one go), microphone, personality, the language model, **Open NEXUS when I log in** (off
 until you turn it on), restart or update NEXUS, open the settings file, show the logs.
 
 ## How it works and what stays private

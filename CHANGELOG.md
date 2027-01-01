@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.1: updates itself
+
+- **Check for Updates** (NEXUS menu, Settings → Updates, or automatically once a day): downloads the
+  new version, checks it against the release's SHA-256 and checks the app inside (bundle ID, version,
+  signature), quits, swaps the app (putting the old one back if anything fails), reopens it, then
+  brings NEXUS itself up to date. Settings, memories and models are kept. No more dragging the app
+  into Applications while it's running.
+- The check only asks github.com which release is the latest; nothing about you is sent. It can be
+  turned off in Settings.
+- **Quitting always stops** NEXUS and the model server: they get 3 seconds to shut down cleanly,
+  then are stopped for certain, so nothing is left running to freeze the next start or an update.
+- Updater log in `~/Library/Logs/NEXUS/updater.log`.
+- Updating from 0.4.0 is manual one last time (download the disk image, quit NEXUS, replace it).
+
 ## 0.4.0: a proper Mac app, and setup without Homebrew
 
 - **Native look**: the window is now a standard Mac app with a sidebar: Chat, Agents, Activity,
