@@ -6,59 +6,94 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(NexusStore.self) private var store
     @Environment(DaemonController.self) private var daemon
-    @Environment(Permissions.self) private var permissions
+    @Environment(SetupController.self) private var setup
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError = ""
 
     var body: some View {
         Form {
-            Section("Assistant") {
-                Toggle("Voice (wake word “Nexus”)", isOn: Binding(get: { store.voiceRunning }, set: { store.setVoice($0) }))
+            Section("Voice") {
+                Toggle("Listen for “\(store.wakeWord.capitalized)”", isOn: Binding(get: { store.voiceRunning }, set: { store.setVoice($0) }))
+                    .disabled(!store.connected)
                 if store.cuteEnabled {
-                    Picker("Mode", selection: Binding(get: { store.mode }, set: { if $0 != store.mode { store.toggleMode() } })) {
+                    Picker("Personality", selection: Binding(get: { store.mode }, set: { if $0 != store.mode { store.toggleMode() } })) {
                         Text("Normal").tag("normal")
                         Text("Cute").tag("cute")
                     }
+                    .disabled(!store.connected)
                 }
-                LabeledContent("Model", value: store.model.isEmpty ? "—" : store.model)
-                LabeledContent("Shortcuts", value: "⌥Space open · ⌃⌥Space talk")
             }
-            Section("Startup") {
+
+            Section {
+                if store.models.isEmpty {
+                    LabeledContent("Language model", value: store.model.isEmpty ? "—" : store.model)
+                } else {
+                    Picker("Language model", selection: Binding(get: { store.model }, set: { store.switchModel($0) })) {
+                        ForEach(store.models, id: \.self) { Text($0).tag($0) }
+                    }
+                }
+            } header: {
+                Text("Model")
+            } footer: {
+                Text("Runs on this Mac through Ollama. Changes apply straight away.")
+            }
+
+            Section("General") {
                 // Off until you turn it on: NEXUS never changes your login items by itself.
                 Toggle("Open NEXUS when I log in", isOn: $launchAtLogin)
-                    .onChange(of: launchAtLogin) { _, on in
-                        do {
-                            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-                            loginError = ""
-                        } catch {
-                            loginError = error.localizedDescription
-                            launchAtLogin = SMAppService.mainApp.status == .enabled
-                        }
-                    }
-                if !loginError.isEmpty { Text(loginError).font(.caption).foregroundStyle(Theme.red) }
+                    .onChange(of: launchAtLogin) { _, on in setLoginItem(on) }
+                if !loginError.isEmpty {
+                    Text(loginError).font(.caption).foregroundStyle(.red)
+                }
+                LabeledContent("Open or close NEXUS", value: "⌥Space")
+                LabeledContent("Talk without the wake word", value: "⌃⌥Space")
             }
-            Section("NEXUS service") {
-                LabeledContent("Status", value: daemon.status)
-                if let exe = daemon.executable { LabeledContent("Program", value: exe).lineLimit(1).truncationMode(.middle) }
+
+            Section {
+                LabeledContent("NEXUS") {
+                    HStack(spacing: 6) {
+                        StatusDot(color: store.connected ? .green : StatusColor.of(daemon.status))
+                        Text(store.connected ? "Running" : daemon.status.humanized)
+                    }
+                }
+                LabeledContent("Model server") {
+                    HStack(spacing: 6) {
+                        StatusDot(color: StatusColor.of(daemon.ollamaStatus == "running" ? "ok" : daemon.ollamaStatus))
+                        Text(daemon.ollamaStatus.humanized)
+                    }
+                }
+                if !store.version.isEmpty { LabeledContent("Version", value: store.version) }
                 HStack {
                     Button("Restart NEXUS") { daemon.restart() }
-                    Button("Open config file") {
-                        let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/nexus/config.toml")
-                        NSWorkspace.shared.open(url)
+                    Button("Update NEXUS…") {
+                        setup.prepareUpdate()
+                        WindowOpener.show("setup")
                     }
-                    Button("Show log") { NSWorkspace.shared.activateFileViewerSelecting([DaemonController.logURL]) }
-                }
-            }
-            Section("Permissions") {
-                ForEach(permissions.items) { item in
-                    LabeledContent(item.title) {
-                        Text(item.state.rawValue).foregroundStyle(Theme.stateColor(item.state.rawValue))
+                    .disabled(setup.phase == .running)
+                    Spacer()
+                    Button("Open Settings File") {
+                        let path = store.configFile.isEmpty ? "~/.config/nexus/config.toml" : store.configFile
+                        NSWorkspace.shared.open(URL(fileURLWithPath: (path as NSString).expandingTildeInPath))
                     }
+                    Button("Show Logs") { NSWorkspace.shared.activateFileViewerSelecting([DaemonController.logURL]) }
                 }
-                Button("Review permissions…") { WindowOpener.show("welcome") }
+            } header: {
+                Text("Service")
+            } footer: {
+                Text("NEXUS and its model server run while this app is open and stop when you quit it. Restart NEXUS after editing the settings file.")
             }
         }
         .formStyle(.grouped)
-        .onAppear { permissions.refresh() }
+        .onAppear { if store.connected { store.loadModels() } }
+    }
+
+    private func setLoginItem(_ on: Bool) {
+        do {
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            loginError = ""
+        } catch {
+            loginError = error.localizedDescription
+            launchAtLogin = SMAppService.mainApp.status == .enabled
+        }
     }
 }

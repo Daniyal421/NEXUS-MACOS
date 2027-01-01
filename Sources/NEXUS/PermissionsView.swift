@@ -1,69 +1,58 @@
 import SwiftUI
 
-/// First-run screen: what NEXUS needs and why, each granted by you in macOS's own prompt.
+/// What NEXUS needs from macOS and why. Each is granted by you, in macOS's own prompt or in
+/// System Settings; nothing here grants anything by itself.
 struct PermissionsView: View {
     @Environment(Permissions.self) private var permissions
-    @Environment(DaemonController.self) private var daemon
-    @Environment(\.dismissWindow) private var dismissWindow
     private let timer = Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(spacing: 14) {
-                Orb(state: "idle", size: 46)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Welcome to NEXUS").font(.system(size: 22, weight: .heavy, design: .rounded))
-                    Text("Your models, voices and memories stay on this Mac.").foregroundStyle(.secondary).font(.callout)
-                }
-            }
-            Text("NEXUS needs a few permissions to hear you and help on your Mac. macOS asks you for each one; you can change them any time in System Settings → Privacy & Security. NEXUS still asks before anything risky.")
-                .font(.system(size: 12, design: .rounded)).foregroundStyle(.secondary)
-
-            VStack(spacing: 10) {
+        Form {
+            Section {
                 ForEach(permissions.items) { item in
                     HStack(spacing: 12) {
-                        Image(systemName: item.symbol).font(.system(size: 16)).foregroundStyle(Theme.accent).frame(width: 26)
+                        SettingsIcon(symbol: item.symbol, color: color(item.id))
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(item.title).font(.system(size: 13, weight: .semibold, design: .rounded))
-                            Text(item.why).font(.system(size: 11)).foregroundStyle(.secondary)
+                            Text(item.title)
+                            Text(item.why.prefix(1).uppercased() + item.why.dropFirst())
+                                .font(.caption).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer()
                         if item.state == .granted {
-                            Label("Allowed", systemImage: "checkmark.circle.fill").labelStyle(.titleAndIcon)
-                                .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.green)
+                            Label("Allowed", systemImage: "checkmark.circle.fill")
+                                .foregroundStyle(.green)
                         } else {
-                            PillButton(title: item.state == .denied ? "Open Settings" : "Allow…", prominent: true) {
+                            Button(item.state == .denied ? "Open System Settings" : "Allow…") {
                                 permissions.request(item.id)
                             }
                         }
                     }
-                    .padding(12)
-                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.card))
+                    .padding(.vertical, 3)
+                }
+            } header: {
+                Text(permissions.allGranted ? "All set" : "NEXUS needs these to hear you and help on your Mac")
+            } footer: {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("macOS asks you for each one, and you can change them any time in System Settings → Privacy & Security. NEXUS still asks you before anything risky.")
+                    Text("After allowing Accessibility or Screen Recording, macOS may ask you to reopen NEXUS.")
                 }
             }
-
-            if daemon.status == "missing" {
-                Label("NEXUS itself isn't set up yet: choose Set up NEXUS from the menu-bar icon.", systemImage: "exclamationmark.triangle.fill")
-                    .font(.system(size: 11)).foregroundStyle(Theme.amber)
-            }
-            Text("After allowing Accessibility or Screen Recording, macOS may ask you to reopen NEXUS.")
-                .font(.system(size: 10)).foregroundStyle(.tertiary)
-
-            HStack {
-                Button("Skip for now") { finish() }.buttonStyle(.plain).foregroundStyle(.secondary)
-                Spacer()
-                PillButton(title: permissions.allGranted ? "Start using NEXUS" : "Continue", symbol: "arrow.right", prominent: true) { finish() }
-            }
         }
-        .padding(28)
-        .background(Theme.backdrop)
-        .preferredColorScheme(.dark)
+        .formStyle(.grouped)
+        .onAppear {
+            permissions.refresh()
+            UserDefaults.standard.set(true, forKey: "welcomeDone")
+        }
         .onReceive(timer) { _ in permissions.refresh() }
     }
 
-    private func finish() {
-        UserDefaults.standard.set(true, forKey: "welcomeDone")
-        dismissWindow(id: "welcome")
-        WindowOpener.show("main")
+    private func color(_ id: String) -> Color {
+        switch id {
+        case "microphone": return .orange
+        case "accessibility": return .blue
+        case "screen": return .purple
+        default: return .gray
+        }
     }
 }

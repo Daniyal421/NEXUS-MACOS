@@ -21,11 +21,24 @@ public final class NexusStore {
     public private(set) var voiceRunning = false
     public private(set) var micMuted = false
     public private(set) var heard = ""
+    public private(set) var voiceMode = "off"       // off | sleep | listening | followup …
+    public private(set) var wakeWord = "nexus"
+    public private(set) var models: [String] = []
+    public private(set) var configFile = ""
+
+    // activity
+    public private(set) var health: [HealthItem] = []
+    public private(set) var tasks: [TaskItem] = []
+    public private(set) var timers: [TimerItem] = []
 
     // Away mode and the phone app
     public private(set) var awayOn = false
     public private(set) var awaySteps: [String] = []
     public private(set) var phoneAppRunning = false
+    public private(set) var phoneAppEnabled = false
+    public private(set) var phoneURL = ""
+    public private(set) var phones: [PhoneDevice] = []
+    public private(set) var pairing: PairInfo?
 
     // chat
     public private(set) var conversation: [ChatMessage] = []
@@ -77,6 +90,12 @@ public final class NexusStore {
     public func toggleMode() { send("mode", ["name": "toggle"]) }
     public func setAway(_ on: Bool) { send("away", ["on": .bool(on)]) }
     public func setVoice(_ on: Bool) { send("voice", ["enabled": .bool(on)]) }
+    public func loadModels() { send("models") }
+    public func switchModel(_ name: String) { if name != model { send("model", ["name": .string(name)]) } }
+    public func pairPhone() { send("remote", ["action": "pair"]) }
+    public func endPairing() { pairing = nil }
+    public func forgetPhone(_ id: String) { send("remote", ["action": "revoke", "id": .string(id)]) }
+    public func setPhoneApprovals(_ id: String, _ on: Bool) { send("remote", ["action": "approvals", "id": .string(id), "on": .bool(on)]) }
     public func answer(_ approval: Approval, allow: Bool) {
         send("approve", ["id": .string(approval.id), "approved": .bool(allow)])
         self.approval = nil
@@ -111,7 +130,13 @@ public final class NexusStore {
             version = m["version"].str
             awayOn = m["away"]["on"].bool ?? false
             awaySteps = m["away"]["steps"].array.compactMap { $0.string }
-            phoneAppRunning = m["remote"]["running"].bool ?? false
+            remote(m["remote"])
+            voiceMode = m["voice"].string ?? "off"
+            wakeWord = m["wakeWord"].string ?? wakeWord
+            configFile = m["configFile"].str
+            health = Self.health(m["health"])
+            tasks = m["tasks"].array.compactMap(TaskItem.init)
+            timers = m["timers"].array.compactMap(TimerItem.init)
             state = m["state"].string ?? "idle"
             mode = m["mode"].string ?? "normal"
             cuteEnabled = m["cuteEnabled"].bool ?? true
@@ -135,6 +160,28 @@ public final class NexusStore {
             name = m["name"].string ?? name
         case "voice":
             voiceRunning = m["running"].bool ?? voiceRunning
+            voiceMode = m["mode"].string ?? voiceMode
+        case "models":
+            models = m["models"].array.compactMap { $0.string }
+            model = m["active"].string ?? model
+        case "health":
+            health = Self.health(m["items"])
+        case "task":
+            if let task = TaskItem(m["task"]) {
+                tasks = Array(([task] + tasks.filter { $0.id != task.id }).prefix(15))
+            }
+        case "timers":
+            timers = m["items"].array.compactMap(TimerItem.init)
+        case "remote_pair":
+            let link = m["link"].str
+            if !link.isEmpty {
+                pairing = PairInfo(link: link, code: m["code"].str, expires: Date().addingTimeInterval(m["seconds"].double ?? 300))
+            }
+        case "cleared":
+            conversation = []
+            streaming = ""
+            steps = []
+            busy = false
         case "mic":
             micMuted = m["muted"].bool ?? micMuted
         case "heard":
@@ -193,7 +240,7 @@ public final class NexusStore {
             awayOn = m["on"].bool ?? false
             awaySteps = m["steps"].array.compactMap { $0.string }
         case "remote":
-            phoneAppRunning = m["running"].bool ?? false
+            remote(m)
         case "library":
             library = m["items"].array.compactMap(MemoryItem.init)
         case "library_search":
@@ -216,6 +263,25 @@ public final class NexusStore {
         list.append(run)
         list.sort { $0.created > $1.created }
         agents = Array(list.prefix(10))
+    }
+
+    private func remote(_ j: JSON) {
+        phoneAppRunning = j["running"].bool ?? false
+        phoneAppEnabled = j["enabled"].bool ?? phoneAppRunning
+        phoneURL = j["url"].str
+        let live = Set(j["connected"].array.compactMap { $0.string })
+        phones = j["devices"].array.compactMap { d in
+            d["id"].string.map {
+                PhoneDevice(id: $0, name: d["name"].string ?? "Phone",
+                            paired: Date(timeIntervalSince1970: (d["paired"].double ?? 0) / 1000),
+                            lastSeen: Date(timeIntervalSince1970: (d["lastSeen"].double ?? 0) / 1000),
+                            canApprove: d["canApprove"].bool ?? false, connected: live.contains($0))
+            }
+        }
+    }
+
+    private static func health(_ j: JSON) -> [HealthItem] {
+        j.array.compactMap { h in h["name"].string.map { HealthItem(name: $0, status: h["status"].str, detail: h["detail"].str) } }
     }
 
     private static func schedules(_ j: JSON) -> [Schedule] {

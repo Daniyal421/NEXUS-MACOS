@@ -3,14 +3,15 @@ import Foundation
 import Observation
 import SwiftUI
 
-/// First launch on a Mac without NEXUS: runs the installer bundled inside the app
+/// Installs NEXUS on a Mac that doesn't have it: runs the installer bundled inside the app
 /// (Contents/Resources/setup/scripts/install.sh --app) and follows its @@ progress lines.
-/// Your answers go to the installer as environment variables; the ElevenLabs key is never
-/// written to the log (the installer saves it to ~/.config/nexus/secrets, mode 600).
+/// No Homebrew, no Xcode, no password: everything goes in ~/Library/NEXUS and ~/.config/nexus.
+/// Options go to the installer as environment variables; the ElevenLabs key is never written to
+/// the log (the installer saves it to ~/.config/nexus/secrets, mode 600).
 @MainActor
 @Observable
 final class SetupController {
-    enum Phase: Equatable { case options, running, needsHomebrew, failed(String), done }
+    enum Phase: Equatable { case ready, running, failed(String), done }
 
     struct Step: Identifiable {
         let id = UUID()
@@ -19,24 +20,24 @@ final class SetupController {
         var detail = ""
     }
 
-    var phase: Phase = .options
+    var phase: Phase = .ready
+    var updating = false
     var steps: [Step] = []
     var warnings: [String] = []
     var lastLine = ""
 
-    // answers
+    // Customise (sensible defaults: most people never open it)
     var city = ""
     var wantCute = true
+    var wantPhonon = true
+    var wantModels = true
+    var wantExtraModels = false
     var elevenLabsKey = ""
     var normalVoice = "onwK4e9ZLuTAKqWW03F9"   // Daniel, a stock ElevenLabs voice
     var cuteVoice = ""
-    var wantPhonon = true
-    var wantExtraModels = false
-    var ollamaAtLogin = true
 
     private var process: Process?
-    static let expected = ["Homebrew packages", "NEXUS itself", "Speech recognition and voices",
-                           "Language models", "Settings", "Phonon speech recognition"]
+    static let expected = ["Tools", "NEXUS itself", "Model server", "Language models", "Voices", "Settings", "Speech recognition"]
 
     static var logURL: URL {
         let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/NEXUS", isDirectory: true)
@@ -50,14 +51,16 @@ final class SetupController {
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 
-    static var homebrewInstalled: Bool {
-        ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"].contains { FileManager.default.isExecutableFile(atPath: $0) }
+    var progress: Double {
+        let done = Double(steps.filter { $0.state != "running" }.count)
+        return min(1, done / Double(Self.expected.count))
     }
 
-    var progress: Double {
-        let total = Double(Self.expected.count - (wantPhonon ? 0 : 1))
-        let done = Double(steps.filter { $0.state != "running" }.count)
-        return min(1, done / max(1, total))
+    /// "Update NEXUS…" in Settings: the same installer, which keeps your settings.
+    func prepareUpdate() {
+        guard phase != .running else { return }
+        updating = true
+        phase = .ready
     }
 
     func start() {
@@ -65,22 +68,21 @@ final class SetupController {
             phase = .failed("The installer is missing from this copy of NEXUS.app. Download it again from the Releases page.")
             return
         }
-        guard Self.homebrewInstalled else { phase = .needsHomebrew; return }
         steps = []
         warnings = []
+        lastLine = ""
         phase = .running
 
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/bash")
         p.arguments = [script.path, "--app"]
         var env = ProcessInfo.processInfo.environment
-        env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-        env["NEXUS_CITY"] = city
+        env["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin"
+        env["NEXUS_CITY"] = city.trimmingCharacters(in: .whitespaces)
         env["WANT_CUTE"] = wantCute ? "y" : "n"
         env["WANT_PHONON"] = wantPhonon ? "y" : "n"
+        env["WANT_MODELS"] = wantModels ? "y" : "n"
         env["WANT_EXTRA_MODELS"] = wantExtraModels ? "y" : "n"
-        env["WANT_OLLAMA_AT_LOGIN"] = ollamaAtLogin ? "y" : "n"
-        env["WANT_APP"] = "n"
         let key = elevenLabsKey.trimmingCharacters(in: .whitespacesAndNewlines)
         if !key.isEmpty {
             env["ELEVENLABS_API_KEY"] = key
@@ -116,7 +118,9 @@ final class SetupController {
                 guard let self else { return }
                 self.process = nil
                 if self.phase == .running {
-                    self.phase = proc.terminationStatus == 0 ? .done : .failed(self.lastLine.isEmpty ? "Setup stopped (exit \(proc.terminationStatus))." : self.lastLine)
+                    self.phase = proc.terminationStatus == 0
+                        ? .done
+                        : .failed(self.lastLine.isEmpty ? "Setup stopped (exit \(proc.terminationStatus))." : self.lastLine)
                 }
             }
         }
@@ -132,7 +136,7 @@ final class SetupController {
     func cancel() {
         process?.terminate()
         process = nil
-        phase = .options
+        phase = .ready
     }
 
     private func finishRunning() {
@@ -152,13 +156,11 @@ final class SetupController {
             if let i = steps.indices.last { steps[i].state = "warn"; steps[i].detail = w }
         } else if line.hasPrefix("@@FAIL ") {
             phase = .failed(String(line.dropFirst(7)))
-        } else if line == "@@NEEDBREW" {
-            phase = .needsHomebrew
         } else if line == "@@DONE" {
             finishRunning()
             phase = .done
         } else if !line.isEmpty && !line.hasPrefix("@@") {
-            lastLine = String(line.prefix(140))
+            lastLine = String(line.prefix(160))
         }
     }
 }
@@ -166,89 +168,113 @@ final class SetupController {
 struct SetupView: View {
     @Environment(SetupController.self) private var setup
     @Environment(DaemonController.self) private var daemon
+    @Environment(AppModel.self) private var app
     @Environment(\.dismissWindow) private var dismissWindow
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(spacing: 14) {
-                Orb(state: setup.phase == .running ? "thinking" : "idle", size: 46)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.system(size: 22, weight: .heavy, design: .rounded))
-                    Text(subtitle).foregroundStyle(.secondary).font(.callout)
+        VStack(spacing: 0) {
+            VStack(spacing: 8) {
+                AppIconImage(size: 72)
+                Text(title).font(.title2.weight(.semibold))
+                Text(subtitle)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.top, 28).padding(.horizontal, 32).padding(.bottom, 20)
+
+            Group {
+                switch setup.phase {
+                case .ready: ReadyView()
+                case .running: ProgressList()
+                case .failed(let why): FailedView(why: why)
+                case .done: DoneView { finish() }
                 }
             }
-            switch setup.phase {
-            case .options: OptionsForm()
-            case .running: ProgressList()
-            case .needsHomebrew: HomebrewHelp()
-            case .failed(let why): FailedView(why: why)
-            case .done: DoneView { finish() }
-            }
+            .padding(.horizontal, 28).padding(.bottom, 24)
         }
-        .padding(28)
-        .frame(width: 540)
-        .background(Theme.backdrop)
-        .preferredColorScheme(.dark)
+        .frame(width: 520)
     }
 
     private var title: String {
         switch setup.phase {
-        case .done: return "NEXUS is ready"
-        case .running: return "Setting up NEXUS"
-        default: return "Set up NEXUS"
+        case .done: return setup.updating ? "NEXUS Is Up to Date" : "NEXUS Is Ready"
+        case .running: return setup.updating ? "Updating NEXUS" : "Setting Up NEXUS"
+        case .failed: return "Setup Didn't Finish"
+        case .ready: return setup.updating ? "Update NEXUS" : "Welcome to NEXUS"
         }
     }
+
     private var subtitle: String {
         switch setup.phase {
-        case .running: return "About 10 GB to download. You can keep using your Mac."
+        case .running: return "This takes a while the first time: about 10 GB to download. You can keep using your Mac."
         case .done: return "Everything runs on this Mac."
-        default: return "One-time setup: local models, voices and speech recognition."
+        case .failed: return "Finished parts are kept, so trying again picks up where it stopped."
+        case .ready:
+            return setup.updating
+                ? "Downloads the latest NEXUS. Your settings, memories and models are kept."
+                : "A voice assistant that runs entirely on this Mac. Setup downloads its models, voices and speech recognition. No Terminal, no password."
         }
     }
 
     private func finish() {
-        daemon.start()
+        let wasUpdate = setup.updating
+        setup.updating = false
+        setup.phase = .ready
+        if wasUpdate { daemon.restart() } else { daemon.start() }
         dismissWindow(id: "setup")
-        if UserDefaults.standard.bool(forKey: "welcomeDone") { WindowOpener.show("main") } else { WindowOpener.show("welcome") }
+        app.show(UserDefaults.standard.bool(forKey: "welcomeDone") ? .chat : .permissions)
     }
 }
 
-private struct OptionsForm: View {
+private struct ReadyView: View {
     @Environment(SetupController.self) private var setup
+    @State private var customise = false
 
     var body: some View {
         @Bindable var s = setup
-        VStack(alignment: .leading, spacing: 12) {
-            SetupCard {
-                Toggle("Cute mode as well as the normal butler", isOn: $s.wantCute)
-                Toggle("Phonon 2.5 speech recognition (offline, Apple GPU)", isOn: $s.wantPhonon)
-                Toggle("Start the model server when I log in", isOn: $s.ollamaAtLogin)
-                Toggle("Extra language models (about 7 GB more)", isOn: $s.wantExtraModels)
+        VStack(alignment: .leading, spacing: 14) {
+            Button {
+                setup.start()
+            } label: {
+                Text(setup.updating ? "Update" : "Install").frame(maxWidth: .infinity)
             }
-            SetupCard {
-                TextField("Your city, for weather (optional)", text: $s.city).textFieldStyle(.roundedBorder)
-            }
-            SetupCard {
-                Text("ElevenLabs voices (optional)").font(.system(size: 12, weight: .semibold, design: .rounded))
-                SecureField("API key: leave empty for the local voices", text: $s.elevenLabsKey).textFieldStyle(.roundedBorder)
-                if !setup.elevenLabsKey.isEmpty {
-                    TextField("Voice ID for normal mode", text: $s.normalVoice).textFieldStyle(.roundedBorder)
-                    if setup.wantCute {
-                        TextField("Voice ID for cute mode (optional)", text: $s.cuteVoice).textFieldStyle(.roundedBorder)
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .keyboardShortcut(.defaultAction)
+
+            DisclosureGroup("Customise", isExpanded: $customise) {
+                Form {
+                    Section {
+                        Toggle("Cute mode as well as the normal butler", isOn: $s.wantCute)
+                        Toggle("Offline speech recognition (Phonon 2.5)", isOn: $s.wantPhonon)
+                        Toggle("Download the language models now", isOn: $s.wantModels)
+                        Toggle("Three more models (about 7 GB more)", isOn: $s.wantExtraModels)
+                            .disabled(!setup.wantModels)
+                        TextField("City, for the weather", text: $s.city, prompt: Text("optional"))
+                    }
+                    Section {
+                        SecureField("ElevenLabs API key", text: $s.elevenLabsKey, prompt: Text("optional: local voices otherwise"))
+                        if !setup.elevenLabsKey.isEmpty {
+                            TextField("Voice ID, normal mode", text: $s.normalVoice)
+                            if setup.wantCute {
+                                TextField("Voice ID, cute mode", text: $s.cuteVoice, prompt: Text("optional"))
+                            }
+                        }
+                    } footer: {
+                        Text("The key is saved only on this Mac, in ~/.config/nexus/secrets, readable by you alone.")
                     }
                 }
-                Text("The key is saved only on this Mac, in ~/.config/nexus/secrets (readable by you alone).")
-                    .font(.system(size: 10)).foregroundStyle(.tertiary)
+                .formStyle(.grouped)
+                .scrollDisabled(true)
+                .frame(height: setup.elevenLabsKey.isEmpty ? 300 : (setup.wantCute ? 390 : 350))
             }
-            Text("Setup installs a few Homebrew packages (git, Python, uv, Ollama, ffmpeg…), puts NEXUS in ~/Library/NEXUS and its settings in ~/.config/nexus. Nothing else on your Mac changes.")
-                .font(.system(size: 11)).foregroundStyle(.secondary)
-            HStack {
-                Spacer()
-                PillButton(title: "Install", symbol: "arrow.down.circle.fill", prominent: true) { setup.start() }
-            }
+
+            Text("Installs into ~/Library/NEXUS with its own Python and Ollama model server. Downloads are checked against their published checksums. Nothing else on your Mac changes, and nothing is added to your login items.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .toggleStyle(.switch)
-        .font(.system(size: 12, design: .rounded))
     }
 }
 
@@ -256,59 +282,42 @@ private struct ProgressList: View {
     @Environment(SetupController.self) private var setup
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            ProgressView(value: setup.progress).tint(Theme.pink)
-            SetupCard {
-                ForEach(setup.steps) { step in
+        VStack(alignment: .leading, spacing: 14) {
+            ProgressView(value: setup.progress)
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(SetupController.expected, id: \.self) { title in
+                    let step = setup.steps.first { $0.title == title }
                     HStack(alignment: .top, spacing: 10) {
                         Group {
-                            if step.state == "running" { ProgressView().controlSize(.small) }
-                            else if step.state == "warn" { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.amber) }
-                            else { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.green) }
+                            if step == nil {
+                                Image(systemName: "circle").foregroundStyle(.tertiary)
+                            } else if step?.state == "running" {
+                                ProgressView().controlSize(.small)
+                            } else if step?.state == "warn" {
+                                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                            } else {
+                                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                            }
                         }
                         .frame(width: 18)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(step.title).font(.system(size: 12, weight: .semibold, design: .rounded))
-                            if !step.detail.isEmpty {
-                                Text(step.detail).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(2)
+                            Text(title).foregroundStyle(step == nil ? .secondary : .primary)
+                            if let d = step?.detail, !d.isEmpty {
+                                Text(d).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                             }
                         }
                     }
                 }
-                if setup.steps.isEmpty { Text("Starting…").foregroundStyle(.secondary).font(.system(size: 12)) }
             }
-            Text(setup.lastLine).font(.system(size: 10, design: .monospaced)).foregroundStyle(.tertiary).lineLimit(1).truncationMode(.middle)
+            Text(setup.lastLine)
+                .font(.caption.monospaced())
+                .foregroundStyle(.tertiary)
+                .lineLimit(1)
+                .truncationMode(.middle)
             HStack {
-                Button("Show log") { NSWorkspace.shared.open(SetupController.logURL) }.buttonStyle(.plain).foregroundStyle(.secondary)
+                Button("Show Log") { NSWorkspace.shared.open(SetupController.logURL) }
                 Spacer()
-                Button("Cancel") { setup.cancel() }.buttonStyle(.plain).foregroundStyle(.secondary)
-            }
-            .font(.system(size: 11))
-        }
-    }
-}
-
-private struct HomebrewHelp: View {
-    @Environment(SetupController.self) private var setup
-    static let command = "/bin/bash -c \"$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)\""
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("NEXUS uses Homebrew, the standard package manager for macOS, to install its tools. Installing Homebrew needs your Mac password, so it runs in Terminal:")
-                .font(.system(size: 12)).foregroundStyle(.secondary)
-            SetupCard {
-                Text(Self.command).font(.system(size: 10, design: .monospaced)).textSelection(.enabled)
-            }
-            HStack(spacing: 10) {
-                PillButton(title: "Copy command", symbol: "doc.on.doc") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(Self.command, forType: .string)
-                }
-                PillButton(title: "Open Terminal", symbol: "terminal") {
-                    NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app"))
-                }
-                Spacer()
-                PillButton(title: "I've installed it", symbol: "arrow.clockwise", prominent: true) { setup.start() }
+                Button("Cancel") { setup.cancel() }
             }
         }
     }
@@ -319,13 +328,16 @@ private struct FailedView: View {
     var why: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Label(why, systemImage: "xmark.octagon.fill").foregroundStyle(Theme.red).font(.system(size: 12))
-            Text("Setup is safe to run again: finished parts are skipped.").font(.system(size: 11)).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 14) {
+            Label(why, systemImage: "xmark.octagon.fill")
+                .foregroundStyle(.red)
+                .fixedSize(horizontal: false, vertical: true)
             HStack {
-                Button("Show log") { NSWorkspace.shared.open(SetupController.logURL) }.buttonStyle(.plain).foregroundStyle(.secondary)
+                Button("Show Log") { NSWorkspace.shared.open(SetupController.logURL) }
                 Spacer()
-                PillButton(title: "Try again", symbol: "arrow.clockwise", prominent: true) { setup.start() }
+                Button("Try Again") { setup.start() }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
             }
         }
     }
@@ -336,31 +348,25 @@ private struct DoneView: View {
     var start: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             if !setup.warnings.isEmpty {
-                SetupCard {
-                    Text("Finished with notes").font(.system(size: 12, weight: .semibold, design: .rounded))
-                    ForEach(setup.warnings, id: \.self) { Text("• " + $0).font(.system(size: 11)).foregroundStyle(.secondary) }
+                GroupBox("Finished with notes") {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(setup.warnings, id: \.self) { Text("• " + $0).font(.callout) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            Text("⌥Space opens NEXUS · ⌃⌥Space talks · or just say “Nexus”. It lives in the menu bar.")
-                .font(.system(size: 12)).foregroundStyle(.secondary)
-            HStack {
-                Spacer()
-                PillButton(title: "Start NEXUS", symbol: "arrow.right", prominent: true) { start() }
+            Text("NEXUS lives in the menu bar. ⌥Space opens it, ⌃⌥Space talks, or just say “Nexus”.")
+                .foregroundStyle(.secondary)
+            Button {
+                start()
+            } label: {
+                Text("Start Using NEXUS").frame(maxWidth: .infinity)
             }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .keyboardShortcut(.defaultAction)
         }
-    }
-}
-
-/// A rounded glass group, as used across the app.
-private struct SetupCard<Content: View>: View {
-    @ViewBuilder var content: Content
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) { content }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.card))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.hairline))
     }
 }

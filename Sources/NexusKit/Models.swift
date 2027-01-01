@@ -129,3 +129,63 @@ public struct Toast: Identifiable, Equatable {
     public var kind: String  // info | success | warning | error
     public var text: String
 }
+
+/// One part of NEXUS (model server, voice, memory…) and how it's doing.
+public struct HealthItem: Identifiable, Equatable {
+    public var id: String { name }
+    public var name: String
+    public var status: String  // ok | degraded | down | unknown
+    public var detail: String
+}
+
+/// A request NEXUS worked through (the Activity section).
+public struct TaskItem: Identifiable, Equatable {
+    public var id: String
+    public var goal: String
+    public var state: String
+    public var steps: Int
+    public var error: String
+    public var updated: String
+
+    public init?(_ j: JSON) {
+        guard let id = j["id"].string ?? j["id"].int.map(String.init) else { return nil }
+        self.id = id
+        goal = j["goal"].str
+        state = j["state"].str
+        steps = j["steps"].array.count
+        error = j["error"].str
+        updated = j["updated_at"].string ?? j["created_at"].str
+    }
+}
+
+public struct TimerItem: Identifiable, Equatable {
+    public var id: String
+    public var label: String
+    public var kind: String
+    public var endsAt: Date
+
+    public init?(_ j: JSON) {
+        guard let id = j["id"].string ?? j["id"].int.map(String.init) else { return nil }
+        self.id = id
+        label = j["label"].string ?? "Timer"
+        kind = j["kind"].str
+        endsAt = Date(timeIntervalSince1970: (j["ends_at"].double ?? 0) / 1000)
+    }
+}
+
+/// A phone paired with the NEXUS phone app.
+public struct PhoneDevice: Identifiable, Equatable {
+    public var id: String
+    public var name: String
+    public var paired: Date
+    public var lastSeen: Date
+    public var canApprove: Bool
+    public var connected: Bool
+}
+
+/// A one-time pairing code and the link the phone opens (shown as a QR code).
+public struct PairInfo: Equatable {
+    public var link: String
+    public var code: String
+    public var expires: Date
+}

@@ -1,6 +1,5 @@
 import AppKit
 import NexusKit
-import ServiceManagement
 import SwiftUI
 
 @main
@@ -9,68 +8,108 @@ struct NexusApp: App {
 
     var body: some Scene {
         Window("NEXUS", id: "main") {
-            MainView()
+            MainWindow()
                 .environment(delegate.store)
                 .environment(delegate.daemon)
                 .environment(delegate.permissions)
-                .frame(minWidth: 420, idealWidth: 460, minHeight: 560, idealHeight: 720)
+                .environment(delegate.setup)
+                .environment(delegate.app)
                 .background(OpenWindowBridge())
         }
-        .windowStyle(.hiddenTitleBar)
-        .windowResizability(.contentMinSize)
-        .defaultPosition(.topTrailing)
+        .defaultSize(width: 980, height: 680)
+        .commands {
+            CommandGroup(replacing: .appSettings) {
+                Button("Settings…") { delegate.app.show(.settings) }
+                    .keyboardShortcut(",")
+            }
+            CommandGroup(replacing: .newItem) {
+                Button("New Conversation") { delegate.store.newConversation(); delegate.app.show(.chat) }
+                    .keyboardShortcut("n")
+            }
+            CommandMenu("Assistant") {
+                Button("Talk Now") { delegate.store.talk() }
+                    .keyboardShortcut(.space, modifiers: [.control, .option])
+                Button(delegate.store.voiceRunning ? "Turn Microphone Off" : "Turn Microphone On") {
+                    delegate.store.setVoice(!delegate.store.voiceRunning)
+                }
+                Divider()
+                ForEach(SidebarSection.allCases) { section in
+                    Button(section.title) { delegate.app.show(section) }
+                        .keyboardShortcut(section.shortcut, modifiers: .command)
+                }
+            }
+        }
 
-        Window("Set up NEXUS", id: "setup") {
+        Window("Set Up NEXUS", id: "setup") {
             SetupView()
-                .background(OpenWindowBridge())
                 .environment(delegate.setup)
                 .environment(delegate.daemon)
-        }
-        .windowStyle(.hiddenTitleBar)
-        .windowResizability(.contentSize)
-
-        Window("Welcome to NEXUS", id: "welcome") {
-            PermissionsView()
+                .environment(delegate.app)
                 .background(OpenWindowBridge())
-                .environment(delegate.permissions)
-                .environment(delegate.daemon)
-                .frame(width: 520)
         }
-        .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentSize)
+        .windowStyle(.hiddenTitleBar)
 
         MenuBarExtra {
-            MenuBarMenu()
+            MenuBarPanel()
+                .environment(delegate.store)
+                .environment(delegate.daemon)
+                .environment(delegate.app)
                 .background(OpenWindowBridge())
-                .environment(delegate.store)
-                .environment(delegate.daemon)
         } label: {
-            Image(systemName: delegate.store.busy ? "circle.hexagongrid.fill" : "circle.hexagongrid")
+            Image(systemName: menuBarSymbol)
         }
+        .menuBarExtraStyle(.window)
+    }
 
-        Settings {
-            SettingsView()
-                .environment(delegate.store)
-                .environment(delegate.daemon)
-                .environment(delegate.permissions)
-                .frame(width: 460)
+    private var menuBarSymbol: String {
+        switch delegate.store.state {
+        case "listening": return "waveform"
+        case "thinking", "working": return "circle.hexagongrid.fill"
+        default: return delegate.store.approval != nil ? "exclamationmark.circle" : "circle.hexagongrid"
         }
     }
 }
 
-/// SwiftUI's open/dismiss-window actions, kept so AppKit-side events (hotkeys, first run) can use them.
+/// Which section of the main window is showing, shared by the menu-bar panel, hotkeys and menus.
+@MainActor
+@Observable
+final class AppModel {
+    var section: SidebarSection = .chat
+    /// Text to put in the chat box (from Skills' "Try it").
+    var draft: String?
+
+    func show(_ section: SidebarSection) {
+        self.section = section
+        WindowOpener.showMain()
+    }
+}
+
+/// SwiftUI's open-window action, kept so AppKit-side events (hotkeys, first run) can use it.
 @MainActor
 enum WindowOpener {
     static var open: OpenWindowAction?
-    static var dismiss: DismissWindowAction?
+
+    static var mainWindow: NSWindow? {
+        NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }
+    }
+
+    static func showMain() {
+        if let w = mainWindow, w.isVisible {
+            w.makeKeyAndOrderFront(nil)
+        } else {
+            open?(id: "main")
+        }
+        NSApp.activate(ignoringOtherApps: true)
+    }
 
     static func toggleMain() {
-        if let w = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix("main") == true }), w.isVisible {
-            if w.isKeyWindow { w.orderOut(nil) } else { w.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true) }
-            return
+        if let w = mainWindow, w.isVisible, w.isKeyWindow, NSApp.isActive {
+            w.orderOut(nil)
+            AppDelegate.windowsChanged()
+        } else {
+            showMain()
         }
-        open?(id: "main")
-        NSApp.activate(ignoringOtherApps: true)
     }
 
     static func show(_ id: String) {
@@ -85,10 +124,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let daemon = DaemonController()
     let permissions = Permissions()
     let setup = SetupController()
+    let app = AppModel()
     private var hotkeys: HotKeys?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.setActivationPolicy(.accessory)  // menu-bar app: no Dock icon
+        NSApp.setActivationPolicy(.accessory)  // lives in the menu bar; shows in the Dock while a window is open
         daemon.start()
         store.start()
         hotkeys = HotKeys([
@@ -96,59 +136,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .init(keyCode: 49, modifiers: [.option]) { WindowOpener.toggleMain() },
             .init(keyCode: 49, modifiers: [.option, .control]) { [weak self] in self?.store.talk() },
         ])
-        if daemon.status == "missing" {
-            // first launch from the disk image: install NEXUS itself, then the permissions screen
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { WindowOpener.show("setup") }
-        } else if !UserDefaults.standard.bool(forKey: "welcomeDone") || !permissions.allGranted {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { WindowOpener.show("welcome") }
+        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { AppDelegate.windowsChanged() } }
         }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [self] in
+            if daemon.status == "missing" {
+                WindowOpener.show("setup")   // first launch from the disk image
+            } else if !UserDefaults.standard.bool(forKey: "welcomeDone") && !permissions.allGranted {
+                app.show(.permissions)
+            }
+        }
+    }
+
+    /// Dock icon and ⌘Tab only while a NEXUS window is open, like other menu-bar apps.
+    static func windowsChanged() {
+        let open = NSApp.windows.contains { w in
+            w.isVisible && w.canBecomeMain && !(w.className.contains("MenuBarExtra") || w.className.contains("StatusBar"))
+        }
+        let policy: NSApplication.ActivationPolicy = open ? .regular : .accessory
+        if NSApp.activationPolicy() != policy { NSApp.setActivationPolicy(policy) }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag { WindowOpener.showMain() }
+        return true
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         store.stop()
-        daemon.stop()  // only if this app started it
+        daemon.stopAll()  // only what this app started
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }
 
-/// Hands SwiftUI's window actions to WindowOpener as soon as any NEXUS view appears.
+/// Hands SwiftUI's open-window action to WindowOpener as soon as any NEXUS view appears.
 struct OpenWindowBridge: View {
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.dismissWindow) private var dismissWindow
 
     var body: some View {
         Color.clear.frame(width: 0, height: 0)
             .onAppear {
                 WindowOpener.open = openWindow
-                WindowOpener.dismiss = dismissWindow
+                AppDelegate.windowsChanged()
             }
-    }
-}
-
-struct MenuBarMenu: View {
-    @Environment(NexusStore.self) private var store
-    @Environment(DaemonController.self) private var daemon
-    @Environment(\.openWindow) private var openWindow
-
-    var body: some View {
-        Button("Open NEXUS  (⌥Space)") { openWindow(id: "main"); NSApp.activate(ignoringOtherApps: true) }
-        Button("Talk now  (⌃⌥Space)") { store.talk() }
-        Divider()
-        Button(store.mode == "cute" ? "Switch to normal mode" : "Switch to cute mode") { store.toggleMode() }
-            .disabled(!store.cuteEnabled)
-        Button(store.voiceRunning ? "Turn microphone off" : "Turn microphone on") { store.setVoice(!store.voiceRunning) }
-            .disabled(!store.connected)
-        Toggle("Away mode (low power, keeps working)", isOn: Binding(get: { store.awayOn }, set: { store.setAway($0) }))
-        Divider()
-        Text(store.connected ? "Connected · \(store.model)" : "NEXUS: \(daemon.status)")
-        if daemon.status == "missing" {
-            Button("Set up NEXUS…") { openWindow(id: "setup"); NSApp.activate(ignoringOtherApps: true) }
-        }
-        Button("Permissions…") { openWindow(id: "welcome"); NSApp.activate(ignoringOtherApps: true) }
-        SettingsLink { Text("Settings…") }
-        Divider()
-        Button("Quit NEXUS") { NSApp.terminate(nil) }
-            .keyboardShortcut("q")
     }
 }

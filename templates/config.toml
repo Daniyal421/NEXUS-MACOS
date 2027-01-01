@@ -18,8 +18,7 @@ local_fallback = "kokoro"    # when ElevenLabs is offline or out of credits
 elevenlabs_voice_id = "onwK4e9ZLuTAKqWW03F9"
 
 [voice.stt]
-executable = "~/Library/NEXUS/whisper.cpp/build/bin/whisper-cli"   # Metal-accelerated on Apple silicon
-model_path = "~/Library/NEXUS/whisper.cpp/models/ggml-small.en-q5_1.bin"
+engine = "auto"   # Phonon 2.5, installed by setup (offline; on the Apple GPU on Apple silicon)
 
 [modes]
 current = "normal"

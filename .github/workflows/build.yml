@@ -41,7 +41,8 @@ jobs:
         run: |
           out="$(dist/NEXUS.app/Contents/Resources/setup/scripts/install.sh --app --dry-run)"
           echo "$out" | grep '^@@' | tee /dev/stderr
-          echo "$out" | grep -q '^@@STEP Homebrew packages'
+          echo "$out" | grep -q '^@@STEP Tools'
+          echo "$out" | grep -q '^@@STEP Model server'
           echo "$out" | grep -q '^@@STEP Language models'
           echo "$out" | grep -q '^@@DONE'
           ! echo "$out" | grep -q '^@@FAIL'
@@ -74,11 +75,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install
+      - name: Install (no Homebrew packages, like a fresh Mac)
         run: |
-          brew install poppler portaudio
           python -m pip install --upgrade pip
-          pip install -e "core[dev,vision,companion,phone]" scipy
+          pip install -e "core[dev,vision,companion,phone,mac]" scipy
       - name: macOS backend is selected and its scripts compile
         working-directory: core
         run: |
@@ -97,14 +97,53 @@ jobs:
         run: python -m pytest -q -p no:cacheprovider --basetemp=/tmp/nx   # short: macOS caps Unix socket paths at 104 bytes
 
   installer:
-    name: Installer (dry run)
+    name: Installer (real install without Homebrew)
     runs-on: macos-latest
+    env:
+      # what NEXUS.app gives the installer: no Homebrew, no developer tools on PATH
+      PATH: /usr/bin:/bin:/usr/sbin:/sbin
     steps:
       - uses: actions/checkout@v4
       - name: Dry run with defaults
         run: |
           bash -n scripts/install.sh
           WANT_APP=n scripts/install.sh --dry-run --yes
+      - name: Real install (everything but the 8 GB of language models)
+        run: |
+          WANT_MODELS=n scripts/install.sh --app | tee install.log | grep '^@@'
+          grep -q '^@@DONE' install.log
+          ! grep -q '^@@FAIL' install.log
+      - name: Everything is where the app looks for it
+        run: |
+          ~/Library/NEXUS/bin/uv --version
+          ~/.local/bin/nexus --version
+          ~/Library/NEXUS/core/.venv/bin/python -c "import pypdf, sounddevice, websockets; print('python deps ok')"
+          test -x ~/Library/NEXUS/ollama/ollama && ~/Library/NEXUS/ollama/ollama --version
+          test -x ~/.local/share/nexus/phonon/.venv/bin/fermion
+          test -s ~/.local/share/nexus/voices/kokoro/kokoro-v1.0.onnx
+          grep -q 'engine = "auto"' ~/.config/nexus/config.toml
+          stat -f '%Lp' ~/.config/nexus/config.toml | grep -q 600
+          ! grep -q '^@@WARN' install.log || { grep '^@@WARN' install.log; exit 1; }
+      - name: Model server and NEXUS start like the app starts them
+        run: |
+          mkdir -p ~/Library/Logs/NEXUS
+          OLLAMA_HOST=127.0.0.1:11434 ~/Library/NEXUS/ollama/ollama serve > ~/Library/Logs/NEXUS/ollama.log 2>&1 &
+          NEXUS_FRONTEND=macos-app PATH="$HOME/Library/NEXUS/bin:$PATH" ~/.local/bin/nexus --no-shell > ~/Library/Logs/NEXUS/daemon.log 2>&1 &
+          pid=$!
+          sock="/tmp/nexus-$(id -u)/shell.sock"
+          for i in $(seq 90); do [ -S "$sock" ] && break; kill -0 $pid || break; sleep 1; done
+          curl -fs http://127.0.0.1:11434/api/version
+          tail -25 ~/Library/Logs/NEXUS/daemon.log
+          test -S "$sock"
+          kill $pid
+      - name: Re-running updates and keeps settings
+        run: |
+          echo "# mine" >> ~/.config/nexus/config.toml
+          WANT_MODELS=n scripts/install.sh --app | grep '^@@'
+          grep -q '^# mine' ~/.config/nexus/config.toml
+      - name: Logs
+        if: always()
+        run: tail -40 ~/Library/Logs/NEXUS/*.log 2>/dev/null || true
 
   release:
     name: Attach the disk image to the release

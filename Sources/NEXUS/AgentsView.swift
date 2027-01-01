@@ -12,137 +12,132 @@ struct AgentsView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                goalBox
-                if let run = current {
-                    RunCard(run: run)
-                } else {
-                    Text("Agent mode works through multi-step goals in the background: it plans, uses apps, files, the browser and the terminal, and recovers when a step fails. Risky actions still ask you first.")
-                        .font(.callout).foregroundStyle(.secondary)
+        Form {
+            Section {
+                TextField("Goal", text: $goal,
+                          prompt: Text("e.g. find three budget mechanical keyboards and save a comparison to my notes"),
+                          axis: .vertical)
+                    .lineLimit(2...5)
+                HStack {
+                    Spacer()
+                    Button("Start Agent") { start() }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(goal.trimmingCharacters(in: .whitespacesAndNewlines).count < 5)
                 }
-                if !store.schedules.isEmpty {
-                    SectionLabel(text: "Scheduled")
+            } header: {
+                Text("New goal")
+            } footer: {
+                Text("An agent works through a multi-step goal in the background: it plans, uses apps, files, the browser and the terminal, and recovers when a step fails. Anything risky still asks you first.")
+            }
+
+            if let run = current {
+                RunSection(run: run)
+            }
+
+            if !store.schedules.isEmpty {
+                Section("Scheduled") {
                     ForEach(store.schedules) { s in
-                        Card(padding: 10) {
-                            HStack {
-                                Image(systemName: "calendar.badge.clock").foregroundStyle(Theme.violet)
-                                Text(s.text).font(.system(size: 12, design: .rounded))
-                                Spacer()
-                                Button { store.agent("unschedule", s.id) } label: { Image(systemName: "xmark.circle.fill") }
-                                    .buttonStyle(.plain).foregroundStyle(.tertiary).help("Remove")
-                            }
+                        HStack {
+                            Label(s.text, systemImage: "calendar.badge.clock")
+                            Spacer()
+                            Button("Remove", role: .destructive) { store.agent("unschedule", s.id) }
+                                .buttonStyle(.borderless)
                         }
                     }
                 }
-                let earlier = store.agents.filter { $0.id != current?.id }
-                if !earlier.isEmpty {
-                    SectionLabel(text: "Earlier runs")
+            }
+
+            let earlier = store.agents.filter { $0.id != current?.id }
+            if !earlier.isEmpty {
+                Section("Earlier runs") {
                     ForEach(earlier) { r in
                         Button { openID = r.id } label: {
-                            Card(padding: 10) {
-                                HStack {
-                                    Circle().fill(Theme.stateColor(r.state)).frame(width: 7, height: 7)
-                                    Text(r.goal).font(.system(size: 12, design: .rounded)).lineLimit(1)
-                                    Spacer()
-                                    Text(r.state).font(.system(size: 10)).foregroundStyle(.tertiary)
-                                }
+                            HStack {
+                                StatusDot(color: StatusColor.of(r.state))
+                                Text(r.goal).lineLimit(1).foregroundStyle(.primary)
+                                Spacer()
+                                Text(r.state.humanized).foregroundStyle(.secondary)
+                                Image(systemName: "chevron.right").foregroundStyle(.tertiary).font(.caption)
                             }
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
                 }
             }
-            .padding(16)
-            .padding(.bottom, store.approval == nil ? 0 : 220)
         }
-        .scrollIndicators(.never)
+        .formStyle(.grouped)
     }
 
-    private var goalBox: some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            TextField("Give the agent a goal… e.g. “find three budget mechanical keyboards and save a comparison to my notes”",
-                      text: $goal, axis: .vertical)
-                .textFieldStyle(.plain).font(.system(size: 12, design: .rounded)).lineLimit(2...5)
-                .padding(12)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.card))
-            PillButton(title: "Start", symbol: "play.fill", prominent: true) {
-                let g = goal.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard g.count >= 5 else { return }
-                store.startAgent(g)
-                goal = ""
-                openID = nil
-            }
-        }
+    private func start() {
+        let g = goal.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard g.count >= 5 else { return }
+        store.startAgent(g)
+        goal = ""
+        openID = nil
     }
 }
 
-struct RunCard: View {
+struct RunSection: View {
     let run: AgentRun
     @Environment(NexusStore.self) private var store
-    @State private var showLog = true
+    @State private var showLog = false
 
     var body: some View {
-        Card {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .top, spacing: 10) {
-                    Orb(state: run.isActive && run.state != "paused" ? "working" : "idle", size: 22)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(run.goal).font(.system(size: 13, weight: .semibold, design: .rounded))
-                        Text(run.state.uppercased() + (run.model.isEmpty ? "" : "  ·  \(run.model)"))
-                            .font(.system(size: 9, weight: .bold, design: .rounded)).tracking(1.1)
-                            .foregroundStyle(Theme.stateColor(run.state))
-                    }
+        Section {
+            LabeledContent("Status") {
+                HStack(spacing: 6) {
+                    StatusDot(color: StatusColor.of(run.state))
+                    Text(run.state.humanized)
+                    if !run.model.isEmpty { Text("· \(run.model)").foregroundStyle(.secondary) }
                 }
-                if !run.steps.isEmpty {
-                    let done = run.steps.filter { $0.state == "done" }.count
-                    ProgressView(value: Double(done), total: Double(run.steps.count)).tint(Theme.pink)
+            }
+            if !run.steps.isEmpty {
+                let done = run.steps.filter { $0.state == "done" }.count
+                ProgressView(value: Double(done), total: Double(run.steps.count)) {
+                    Text("\(done) of \(run.steps.count) steps")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 ForEach(run.steps) { step in
-                    HStack(alignment: .top, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
                         StepMark(state: step.state)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("\(step.id + 1). \(step.text)").font(.system(size: 12, design: .rounded))
-                                .foregroundStyle(step.state == "running" ? .primary : .secondary)
+                            Text(step.text).foregroundStyle(step.state == "pending" ? .secondary : .primary)
                             if !step.result.isEmpty {
-                                Text(step.result).font(.system(size: 10, design: .rounded)).foregroundStyle(.tertiary).lineLimit(3)
+                                Text(step.result).font(.caption).foregroundStyle(.secondary).lineLimit(3)
                             }
-                        }
-                    }
-                }
-                if !run.report.isEmpty {
-                    Text(run.report).font(.system(size: 12, design: .rounded)).textSelection(.enabled)
-                        .padding(10).background(RoundedRectangle(cornerRadius: 10).fill(Theme.pink.opacity(0.08)))
-                }
-                if run.isActive {
-                    HStack {
-                        PillButton(title: run.state == "paused" ? "Resume" : "Pause", symbol: run.state == "paused" ? "play.fill" : "pause.fill") {
-                            store.agent(run.state == "paused" ? "resume" : "pause", run.id)
-                        }
-                        PillButton(title: "Stop", symbol: "stop.fill", destructive: true) { store.agent("stop", run.id) }
-                    }
-                }
-                Button { withAnimation(.snappy) { showLog.toggle() } } label: {
-                    HStack {
-                        SectionLabel(text: "Action log")
-                        Image(systemName: showLog ? "chevron.down" : "chevron.right").font(.system(size: 9)).foregroundStyle(.tertiary)
-                    }
-                }
-                .buttonStyle(.plain)
-                if showLog {
-                    VStack(alignment: .leading, spacing: 3) {
-                        ForEach(run.log.reversed().prefix(40)) { e in
-                            HStack(alignment: .top, spacing: 6) {
-                                Text(e.time, format: .dateTime.hour().minute().second())
-                                    .foregroundStyle(.quaternary)
-                                Text(e.text)
-                                    .foregroundStyle(e.kind == "action" ? .primary : (e.ok == false || e.kind == "error") ? Theme.red : .secondary)
-                            }
-                            .font(.system(size: 10, design: .monospaced))
                         }
                     }
                 }
             }
+            if !run.report.isEmpty {
+                Text(markdown(run.report)).textSelection(.enabled)
+            }
+            if run.isActive {
+                HStack {
+                    Spacer()
+                    Button(run.state == "paused" ? "Resume" : "Pause") {
+                        store.agent(run.state == "paused" ? "resume" : "pause", run.id)
+                    }
+                    Button("Stop", role: .destructive) { store.agent("stop", run.id) }
+                }
+            }
+            DisclosureGroup("Action log", isExpanded: $showLog) {
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(run.log.reversed().prefix(60)) { e in
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(e.time, format: .dateTime.hour().minute().second()).foregroundStyle(.tertiary)
+                            Text(e.text)
+                                .foregroundStyle(e.ok == false || e.kind == "error" ? Color.red : e.kind == "action" ? Color.primary : Color.secondary)
+                        }
+                        .font(.caption.monospaced())
+                        .textSelection(.enabled)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        } header: {
+            Text(run.goal)
         }
     }
 }
@@ -152,14 +147,13 @@ struct StepMark: View {
     var body: some View {
         Group {
             switch state {
-            case "done": Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.green)
-            case "failed": Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.red)
-            case "running": ProgressView().controlSize(.mini)
+            case "done": Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+            case "failed": Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
+            case "running": ProgressView().controlSize(.small)
             case "skipped": Image(systemName: "minus.circle").foregroundStyle(.tertiary)
             default: Image(systemName: "circle").foregroundStyle(.tertiary)
             }
         }
-        .font(.system(size: 12))
-        .frame(width: 14)
+        .frame(width: 16)
     }
 }

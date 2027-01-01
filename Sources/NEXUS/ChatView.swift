@@ -1,8 +1,10 @@
+import AppKit
 import NexusKit
 import SwiftUI
 
 struct ChatView: View {
     @Environment(NexusStore.self) private var store
+    @Environment(AppModel.self) private var app
     @State private var draft = ""
     @FocusState private var focused: Bool
 
@@ -10,52 +12,100 @@ struct ChatView: View {
         VStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 12) {
+                    LazyVStack(alignment: .leading, spacing: 20) {
                         if store.conversation.isEmpty && !store.busy {
-                            EmptyChat { draft = $0; send() }
+                            ChatWelcome { draft = $0; send() }
                         }
                         ForEach(store.conversation) { msg in
-                            Bubble(message: msg).id(msg.id)
+                            MessageRow(message: msg).id(msg.id)
                         }
                         if store.busy {
                             LiveTurn().id("live")
                         }
-                        Color.clear.frame(height: store.approval == nil ? 8 : 220).id("bottom")
+                        Color.clear.frame(height: 1).id("bottom")
                     }
-                    .padding(.horizontal, 16).padding(.top, 4)
+                    .padding(.horizontal, 28).padding(.vertical, 24)
+                    .frame(maxWidth: 780)
+                    .frame(maxWidth: .infinity)
                 }
-                .scrollIndicators(.never)
                 .onChange(of: store.conversation.count) { _, _ in withAnimation { proxy.scrollTo("bottom", anchor: .bottom) } }
                 .onChange(of: store.streaming) { _, _ in proxy.scrollTo("bottom", anchor: .bottom) }
+                .onChange(of: store.steps.count) { _, _ in proxy.scrollTo("bottom", anchor: .bottom) }
                 .onAppear { proxy.scrollTo("bottom", anchor: .bottom) }
             }
+            Divider()
             composer
         }
-        .onAppear { focused = true }
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                if store.cuteEnabled {
+                    Picker("Mode", selection: Binding(get: { store.mode }, set: { if $0 != store.mode { store.toggleMode() } })) {
+                        Text("Normal").tag("normal")
+                        Text("Cute").tag("cute")
+                    }
+                    .pickerStyle(.segmented)
+                    .help("Personality")
+                }
+                Toggle(isOn: Binding(get: { store.voiceRunning }, set: { store.setVoice($0) })) {
+                    Label("Microphone", systemImage: store.voiceRunning ? "mic.fill" : "mic.slash")
+                }
+                .help(store.voiceRunning ? "Listening for “\(store.wakeWord.capitalized)”: click to turn the microphone off"
+                                         : "Microphone off: click to listen for “\(store.wakeWord.capitalized)”")
+                Button { store.newConversation() } label: {
+                    Label("New Conversation", systemImage: "square.and.pencil")
+                }
+                .help("New conversation (⌘N)")
+            }
+        }
+        .onAppear {
+            focused = true
+            if let d = app.draft { draft = d; app.draft = nil }
+        }
+        .onChange(of: app.draft) { _, d in
+            if let d { draft = d; app.draft = nil; focused = true }
+        }
     }
 
     private var composer: some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            TextField("Ask \(store.name) anything…", text: $draft, axis: .vertical)
+        HStack(alignment: .bottom, spacing: 10) {
+            TextField("Message \(store.name)", text: $draft, axis: .vertical)
                 .textFieldStyle(.plain)
-                .font(.system(size: 13, design: .rounded))
-                .lineLimit(1...6)
+                .lineLimit(1...8)
                 .focused($focused)
                 .onSubmit(send)
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card))
-                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(focused ? Theme.pink.opacity(0.5) : Theme.hairline))
-            if store.busy {
-                RoundIcon(symbol: "stop.fill", fill: AnyShapeStyle(Theme.red)) { store.cancel() }.help("Stop")
-            } else if store.state == "listening" {
-                RoundIcon(symbol: "mic.fill", fill: AnyShapeStyle(Theme.red)) { store.cancel() }.help("Listening: click to stop")
-            } else if draft.trimmingCharacters(in: .whitespaces).isEmpty {
-                RoundIcon(symbol: "mic.fill", fill: AnyShapeStyle(Theme.accent)) { store.talk() }.help("Talk (⌃⌥Space)")
-            } else {
-                RoundIcon(symbol: "arrow.up", fill: AnyShapeStyle(Theme.accent)) { send() }.help("Send (Return)")
-            }
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(nsColor: .textBackgroundColor)))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(focused ? Color.accentColor.opacity(0.6) : Color(nsColor: .separatorColor)))
+            actionButton
         }
-        .padding(14)
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .frame(maxWidth: 812)
+        .frame(maxWidth: .infinity)
+        .background(.bar)
+    }
+
+    @ViewBuilder private var actionButton: some View {
+        if store.busy {
+            circleButton("stop.fill", tint: .red, help: "Stop") { store.cancel() }
+        } else if store.state == "listening" {
+            circleButton("waveform", tint: .red, help: "Listening: click to stop") { store.cancel() }
+        } else if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            circleButton("mic.fill", tint: .accentColor, help: "Talk (⌃⌥Space)") { store.talk() }
+        } else {
+            circleButton("arrow.up", tint: .accentColor, help: "Send (Return)") { send() }
+        }
+    }
+
+    private func circleButton(_ symbol: String, tint: Color, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 13, weight: .semibold)).frame(width: 18, height: 18)
+        }
+        .buttonStyle(.borderedProminent)
+        .buttonBorderShape(.circle)
+        .controlSize(.large)
+        .tint(tint)
+        .help(help)
     }
 
     private func send() {
@@ -64,69 +114,60 @@ struct ChatView: View {
     }
 }
 
-struct RoundIcon: View {
-    var symbol: String
-    var fill: AnyShapeStyle
-    var action: () -> Void
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
-                .frame(width: 38, height: 38).background(Circle().fill(fill))
-                .shadow(color: Theme.pink.opacity(0.35), radius: 8)
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-struct Bubble: View {
+struct MessageRow: View {
     @Environment(NexusStore.self) private var store
     let message: ChatMessage
-    @State private var showSteps = false
 
     var body: some View {
-        let mine = message.role == .user
-        VStack(alignment: mine ? .trailing : .leading, spacing: 4) {
-            if message.role == .proactive {
-                Label(store.name, systemImage: "sparkles").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.pink)
+        if message.role == .user {
+            HStack {
+                Spacer(minLength: 80)
+                Text(markdown(message.text))
+                    .textSelection(.enabled)
+                    .padding(.horizontal, 14).padding(.vertical, 9)
+                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.accentColor))
+                    .foregroundStyle(.white)
             }
-            Text(markdown(message.text))
-                .font(.system(size: 13, design: .rounded))
-                .textSelection(.enabled)
-                .padding(.horizontal, 13).padding(.vertical, 9)
-                .background(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(mine ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Theme.card))
-                )
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(message.ok ? Color.clear : Theme.red.opacity(0.5)))
-                .foregroundStyle(mine ? .white : .primary)
-            if !message.steps.isEmpty {
-                Button {
-                    withAnimation(.snappy) { showSteps.toggle() }
-                } label: {
-                    Label("\(message.steps.count) step\(message.steps.count == 1 ? "" : "s")", systemImage: showSteps ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 10, weight: .semibold)).foregroundStyle(.tertiary)
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    if message.role == .proactive {
+                        Image(systemName: "sparkles").foregroundStyle(.tint)
+                    }
+                    Text(store.name).font(.callout.weight(.semibold))
+                    if !message.time.isEmpty {
+                        Text(message.time).font(.caption).foregroundStyle(.tertiary)
+                    }
                 }
-                .buttonStyle(.plain)
-                if showSteps {
-                    VStack(alignment: .leading, spacing: 2) {
-                        ForEach(message.steps, id: \.self) { s in
-                            Text(s).font(.system(size: 10, design: .monospaced)).foregroundStyle(.secondary)
+                Text(markdown(message.text))
+                    .textSelection(.enabled)
+                    .lineSpacing(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if !message.ok {
+                    Label("Something went wrong", systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption).foregroundStyle(.red)
+                }
+                if !message.steps.isEmpty {
+                    DisclosureGroup {
+                        VStack(alignment: .leading, spacing: 3) {
+                            ForEach(message.steps, id: \.self) { s in
+                                Text(s).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+                            }
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    } label: {
+                        Text("\(message.steps.count) step\(message.steps.count == 1 ? "" : "s")")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }
-            if !message.time.isEmpty {
-                Text(message.time).font(.system(size: 9)).foregroundStyle(.quaternary)
-            }
+            .padding(.trailing, 40)
         }
-        .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
-        .padding(mine ? .leading : .trailing, 40)
     }
+}
 
-    private func markdown(_ s: String) -> AttributedString {
-        (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
-    }
+func markdown(_ s: String) -> AttributedString {
+    (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
 }
 
 /// The turn in progress: the steps NEXUS is taking and the reply as it streams in.
@@ -134,76 +175,66 @@ struct LiveTurn: View {
     @Environment(NexusStore.self) private var store
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(store.name).font(.callout.weight(.semibold))
             ForEach(store.steps) { s in
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
                     if s.phase == "started" {
-                        ProgressView().controlSize(.mini)
+                        ProgressView().controlSize(.small)
                     } else {
                         Image(systemName: s.phase == "completed" ? "checkmark.circle.fill" : "xmark.circle.fill")
-                            .foregroundStyle(s.phase == "completed" ? Theme.green : Theme.red).font(.system(size: 11))
+                            .foregroundStyle(s.phase == "completed" ? .green : .red)
                     }
-                    Text(s.summary).font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary).lineLimit(2)
+                    Text(s.summary).font(.callout).foregroundStyle(.secondary).lineLimit(2)
                 }
-                .transition(.opacity.combined(with: .move(edge: .leading)))
             }
             if !store.streaming.isEmpty {
-                Text(store.streaming)
-                    .font(.system(size: 13, design: .rounded))
-                    .padding(.horizontal, 13).padding(.vertical, 9)
-                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card))
+                Text(markdown(store.streaming)).lineSpacing(2)
             } else if store.steps.isEmpty {
-                TypingDots()
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Thinking…").foregroundStyle(.secondary)
+                }
             }
         }
-        .animation(.snappy, value: store.steps)
+        .padding(.trailing, 40)
     }
 }
 
-struct TypingDots: View {
-    @State private var phase = 0.0
-    var body: some View {
-        HStack(spacing: 5) {
-            ForEach(0..<3) { i in
-                Circle().fill(Theme.accent).frame(width: 7, height: 7)
-                    .opacity(0.3 + 0.7 * max(0, sin(phase - Double(i) * 0.7)))
-            }
-        }
-        .padding(.horizontal, 14).padding(.vertical, 12)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card))
-        .onAppear { withAnimation(.linear(duration: 1.2).repeatForever(autoreverses: false)) { phase = .pi * 2 } }
-    }
-}
-
-struct EmptyChat: View {
+struct ChatWelcome: View {
+    @Environment(NexusStore.self) private var store
     var pick: (String) -> Void
     private let ideas = [
-        ("sun.max.fill", "What's the weather like today?"),
-        ("bolt.horizontal.fill", "Work on this in the background: tidy my Downloads folder"),
-        ("books.vertical.fill", "What did I save about my trip?"),
-        ("display", "What's on my screen?"),
+        ("sun.max", "What's the weather like today?"),
+        ("tray.full", "Work on this in the background: tidy my Downloads folder"),
+        ("books.vertical", "What did I save about my trip?"),
+        ("macwindow", "What's on my screen?"),
     ]
 
     var body: some View {
-        VStack(spacing: 14) {
-            Orb(state: "idle", size: 72).padding(.top, 40)
-            Text("Good to see you").font(.system(size: 20, weight: .bold, design: .rounded))
-            Text("Type, or press ⌃⌥Space and talk.").font(.callout).foregroundStyle(.secondary)
-            VStack(spacing: 8) {
+        VStack(spacing: 10) {
+            AppIconImage(size: 64).padding(.top, 48)
+            Text("How can I help?").font(.title2.weight(.semibold))
+            Text("Type below, press ⌃⌥Space and talk, or just say “\(store.wakeWord.capitalized)”.")
+                .foregroundStyle(.secondary)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                 ForEach(ideas, id: \.1) { icon, text in
                     Button { pick(text) } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: icon).foregroundStyle(Theme.pink).frame(width: 18)
-                            Text(text).font(.system(size: 12, design: .rounded)).multilineTextAlignment(.leading)
-                            Spacer()
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: icon).foregroundStyle(.tint).frame(width: 18)
+                            Text(text).multilineTextAlignment(.leading).foregroundStyle(.primary)
+                            Spacer(minLength: 0)
                         }
                         .padding(12)
-                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.card))
+                        .frame(maxWidth: .infinity, minHeight: 58, alignment: .topLeading)
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.quaternary.opacity(0.6)))
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.top, 8)
+            .frame(maxWidth: 560)
+            .padding(.top, 18)
         }
         .frame(maxWidth: .infinity)
     }
