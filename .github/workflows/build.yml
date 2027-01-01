@@ -53,6 +53,22 @@ jobs:
           sleep 8
           kill -0 "$pid"   # still running: no crash at launch
           kill "$pid"
+      - name: Screenshots (Setup window, then sections of the main window)
+        run: |
+          mkdir -p shots
+          for s in setup chat skills settings permissions; do
+            if [ "$s" = setup ]; then dist/NEXUS.app/Contents/MacOS/NEXUS & else NEXUS_OPEN_SECTION=$s dist/NEXUS.app/Contents/MacOS/NEXUS & fi
+            pid=$!
+            sleep 7
+            screencapture -x "shots/$s.png" || true
+            kill "$pid"; sleep 2
+          done
+          ls -la shots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: shots/*.png
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         with:
           name: NEXUS-macOS
@@ -118,12 +134,19 @@ jobs:
           ~/Library/NEXUS/bin/uv --version
           ~/.local/bin/nexus --version
           ~/Library/NEXUS/core/.venv/bin/python -c "import pypdf, sounddevice, websockets; print('python deps ok')"
-          test -x ~/Library/NEXUS/ollama/ollama   # (--version exits 1 while no server runs)
-          test -x ~/.local/share/nexus/phonon/.venv/bin/fermion
-          test -s ~/.local/share/nexus/voices/kokoro/kokoro-v1.0.onnx
-          grep -q 'engine = "auto"' ~/.config/nexus/config.toml
-          stat -f '%Lp' ~/.config/nexus/config.toml | grep -q 600
-          ! grep -q '^@@WARN' install.log || { grep '^@@WARN' install.log; exit 1; }
+          fail=0
+          check() { if eval "$1"; then echo "ok       $1"; else echo "MISSING  $1"; fail=1; fi; }
+          check 'test -x ~/Library/NEXUS/ollama/ollama'
+          check 'test -x ~/.local/share/nexus/phonon/.venv/bin/fermion'
+          check 'test -s ~/.local/share/nexus/voices/kokoro/kokoro-v1.0.onnx'
+          check 'grep -q "engine = \"auto\"" ~/.config/nexus/config.toml'
+          check 'stat -f %Lp ~/.config/nexus/config.toml | grep -q 600'
+          check '! grep -q "^@@WARN" install.log'
+          if [ $fail = 1 ]; then
+            ls -la ~/.local/share/nexus ~/.local/share/nexus/phonon ~/.local/share/nexus/phonon/.venv/bin 2>&1 | head -40
+            grep -a -i -B2 -A8 "phonon" install.log | tail -40
+            exit 1
+          fi
       - name: Model server and NEXUS start like the app starts them
         run: |
           mkdir -p ~/Library/Logs/NEXUS

@@ -140,7 +140,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.async { MainActor.assumeIsolated { AppDelegate.windowsChanged() } }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [self] in
-            if daemon.status == "missing" {
+            // for screenshots in CI: NEXUS_OPEN_SECTION=skills opens that section straight away
+            if let name = ProcessInfo.processInfo.environment["NEXUS_OPEN_SECTION"], let section = SidebarSection(rawValue: name) {
+                app.show(section)
+            } else if daemon.status == "missing" {
                 WindowOpener.show("setup")   // first launch from the disk image
             } else if !UserDefaults.standard.bool(forKey: "welcomeDone") && !permissions.allGranted {
                 app.show(.permissions)

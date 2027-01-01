@@ -228,7 +228,7 @@ step "Speech recognition"
 if [[ $WANT_PHONON == y ]]; then
     if [[ -x "$HOME/.local/share/nexus/phonon/.venv/bin/fermion" ]]; then
         ok "Phonon 2.5 already installed"
-    elif run "$NEXUS_DIR/.venv/bin/nexus" --setup-phonon --yes >/dev/null; then
+    elif run "$NEXUS_DIR/.venv/bin/nexus" --setup-phonon --yes; then
         ok "Phonon 2.5 (offline$([[ "$ARCH" == arm64 ]] && echo ', Apple GPU'))"
     else
         warn "Phonon didn't install, so NEXUS can't hear you yet. Try again later from Settings → Update NEXUS, or run: nexus --setup-phonon"
